@@ -20,11 +20,19 @@ Uygulama model içermez; GGUF'u bulur, doğrular, yükler.
 
 ## Güncel sürüm
 
-**0.9.0** (versionCode 15) — Sohbet geçmişi çekmecesi, yeni sohbet, Kaggle kota/sıfırlanma
-bilgisi ve Türkçe/İngilizce dil seçimi. APK: `build/kavra-0.9.0.apk` (~6,6 MB),
-kopya `/sdcard/Download/Kavra/` · md5 `b9e14c4ccc2a6bd505b44a1eee7dc97b`.
+**0.9.1** (versionCode 16) — Cihaz bağlama, GGUF SHA-256 parmak izi, sohbet arama/yeniden
+adlandırma ve tam iki dilli tanılama. APK: `build/kavra-0.9.1.apk` (~6,6 MB),
+kopya `/sdcard/Download/Kavra/` · md5 `2e55d642013269918ddfe50da9add633`.
+Kod: https://github.com/yasinloya/kavra (public).
 
 İçerik:
+- **0.9.1:** Cihaz bağlama (`DeviceGuard`): `ANDROID_ID` + `Build` alanları + imza
+  sertifikasından SHA-256. IMEI/seri/telefon numarası **okunmaz**. Parmak izi değişirse
+  Kaggle paneli kilitlenir (`APP-DEVICE-001`). GGUF parmak izi (`ModelIntegrity`):
+  ilk yüklemede SHA-256 kaydedilir; dosya değişirse `MODEL-HASH-001` ve Kaggle indirmesi
+  kilitlenir. Çekmecede **sohbet ara**, uzun basınca **yeniden adlandır / sil**.
+  Sorun Giderme artık 19 kontrol ve İngilizce ayrıntılarla çalışır. Bu bir caydırıcıdır,
+  DRM değildir; GGUF dosyasını kopyalayan biri tamamen durdurulamaz.
 - **0.9.0:** üst çubuğun solundaki **uzun çizgi** sohbet çekmecesini açar. Çekmecede
   **＋ Yeni sohbet** ve kayıtlı sohbetler (başlık, mesaj sayısı, tarih) listelenir;
   sohbete dokununca geçmiş yüklenir, uzun basınca silinir. Oturumlar `files/sessions.json`

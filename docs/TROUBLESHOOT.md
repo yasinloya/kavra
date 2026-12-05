@@ -33,9 +33,11 @@ zaten yüklüyse aynı motor kullanılır. Bu bir hız/RAM ölçümüdür, takli
 | `APP-STORE-001` | Depolama az / dolu | Yer aç; yarım indirmeleri sil |
 | `APP-CRASH-001` | Son çökme kaydı var | `last_crash.txt` yığın izini incele |
 | `APP-BUILD-001` | Hata ayıklama derlemesi | Release APK kullan |
+| `APP-DEVICE-001` | Uygulama verisi başka cihazdan taşınmış | Uygulama verisini temizleyip yeniden bağla; Kaggle paneli kilitli |
 | `MODEL-GGUF-001` | GGUF yok veya başlığı bozuk | Dosyayı yeniden indir; `tools/gguf_check.py` ile doğrula |
 | `MODEL-SPLIT-001` | Çok parçalı modelde eksik parça | Tüm `-0000N-of-0000M.gguf` dosyalarını aynı klasöre koy |
 | `MODEL-SLOT-001` | Fast/Repus slotu olmayan dosyayı gösteriyor | Modeli yeniden seç, slotu ata |
+| `MODEL-HASH-001` | GGUF SHA-256 değeri kayıtlı değerle eşleşmiyor | Dosyayı kaynağından yeniden indir; Kaggle indirmesi kilitli |
 | `MODEL-CTX-001` | Ayar bağlamı modelden büyük | Bağlamı modelin değerine indir (eğitim: 2048) |
 | `MODEL-MMAP-001` | Dosya mmap edilemiyor / yerel kopya değil | Modeli uygulama deposuna içe aktar |
 | `ENGINE-INFO-001` | `llama_print_system_info` alınamadı | JNI/kütüphane bağlantısını kontrol et |
