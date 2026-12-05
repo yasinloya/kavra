@@ -1,0 +1,182 @@
+# Kavra — Durum Özeti
+
+Son güncelleme: 2026-12-05
+Proje: `/data/user/0/ai.antigem/files/home/projects/kavra`
+
+## Ürün
+
+Tamamen cihazda çalışan Android sohbet + ajan uygulaması.
+İki profil: **Kavra Fast** (sohbet) ve **Repus** (kod + ajan).
+Model: 650M, sıfırdan kullanıcı tarafından eğitilecek, hazır **GGUF** olarak teslim edilecek.
+Açık model kullanımı yok (test dahil); sahte/rastgele ağırlıklı test modeli yok.
+Uygulama model içermez; GGUF'u bulur, doğrular, yükler.
+
+## Model sözleşmesi
+
+- Llama mimarisi, 24 katman, 1536 gizli, 12 kafa, 4 KV kafa (GQA), 4096 FFN
+- 16K BPE sözlük, bağlam 2048–4096, ChatML
+- Araç çağrısı: `<tool_call>{"name":…,"arguments":{…}}</tool_call>`
+- RAM: Q4 ~0,6 GB · Q8 ~0,9 GB · hedef cihaz Galaxy S23 FE (1 GB alt sınır)
+
+## Güncel sürüm
+
+**0.9.0** (versionCode 15) — Sohbet geçmişi çekmecesi, yeni sohbet, Kaggle kota/sıfırlanma
+bilgisi ve Türkçe/İngilizce dil seçimi. APK: `build/kavra-0.9.0.apk` (~6,6 MB),
+kopya `/sdcard/Download/Kavra/` · md5 `b9e14c4ccc2a6bd505b44a1eee7dc97b`.
+
+İçerik:
+- **0.9.0:** üst çubuğun solundaki **uzun çizgi** sohbet çekmecesini açar. Çekmecede
+  **＋ Yeni sohbet** ve kayıtlı sohbetler (başlık, mesaj sayısı, tarih) listelenir;
+  sohbete dokununca geçmiş yüklenir, uzun basınca silinir. Oturumlar `files/sessions.json`
+  içinde tutulur; eski `files/chat.json` bir kez taşınır. 🎓 panelinde **haftalık GPU
+  kotası (30 saat)**, bu koşunun yaklaşık süresi, **Cumartesi 00:00 UTC sıfırlanma** geri
+  sayımı ve oturum sınırı (10,5 saat) gösterilir. Ayarlarda **Dil / Language** satırı:
+  Türkçe ↔ English; seçim anında uygulanır (aktivite yeniden kurulur). Ana sohbet,
+  model seçici, ayarlar, eğitim ve sorun giderme ekranları iki dilli.
+- **0.8.1:** üst çubukta 🩺 **Sorun Giderme** (ayarların içinde değil). 17 gerçek kontrol:
+  ABI/motor, bellek + katman akışı kararı, pil optimizasyonu, depolama izni/alanı, çökme
+  kaydı, sürüm, GGUF/parça/slot/bağlam/mmap, motor bilgisi, ağ, Kaggle kimliği/durumu,
+  eğitim ilerlemesi. Her bulgu sabit kod (`APP-*`, `MODEL-*`, `NET-*`, `KGL-*`, `TRN-*`) taşır; rapor bitince otomatik
+  `/sdcard/Download/Kavra/troubleshoot-latest.{txt,json}` (+ son 5 kopya) yazılır.
+  **Motoru test et** modeli gerçekten yükleyip 8 token üretir (yükleme ms, ilk bayt, tok/s,
+  RSS/PSS). Rapor paylaşımı anahtar/e-posta/genel IP gizler. Kod kataloğu:
+  `docs/TROUBLESHOOT.md`. Çökme yakalayıcı: `CrashStore` → `files/last_crash.txt`.
+  Ayarlar penceresi artık tam ekran ve **kaydırılabilir** (içerik taşmıyor); üst çubukta
+  **＋ yeni sohbet** düğmesi sohbeti temizleyip karşılama mesajı bırakır.
+- Koyu sohbet arayüzü; model rozeti mesaj kutusunun altında
+- Gerçek llama.cpp JNI motoru (`libkavra.so`, arm64-v8a, 16 KB hizalı)
+- Token token akış (bayt tabanlı, UTF-8 sınır güvenli), durdur, tok/s + RAM
+- GGUF keşfi: uygulama içi “Modeller” penceresi; tüm dosyalara erişimle /sdcard taraması
+  (5 seviye, Android/obb hariç), doğrudan yoldan yükleme (kopyasız)
+- SAF klasörü isteğe bağlı (“Klasör ekle”), “Dosya aç…” ile herhangi dosya
+- Geçersiz GGUF: listede kırmızı “geçersiz”, kopya doğrulanır ve silinir
+- Android 15 edge-to-edge: durum çubuğu / navigasyon / klavye inset yönetimi
+- **0.8.0:** GGUF çıktısını **kaldığı yerden indirme** (Range/`.part`, 3 deneme) + doğrulama;
+  iki model slotu (Fast/Repus, ata/aktifleştir/sil/yeniden adlandır); bağlam sınırı, KV Q8,
+  katman akışı (otomatik/açık/kapalı) ayarları; gerçek RSS/PSS/tepe bellek; kod blokları
+  (dil etiketi + kopyala, yatay kaydırma); çevrimdışı ilerleme önbelleği (zaman damgalı);
+  ilerleme çubuğu artık 100M token hedefine göre; GGUF'tan vocab/katman/parça doğrulaması;
+  `n_ctx` modelden okunur (ayarla sınırlanır). Katman akışı: mmap + katman başına
+  `MADV_WILLNEED` / `MADV_DONTNEED` + `MADV_PAGEOUT` + `POSIX_FADV_DONTNEED`,
+  düşük RAM'de repack kapalı. Önemli: `madvise` **llama.cpp'nin kendi** mmap'ine
+  uygulanır (`/proc/self/maps`'ten inode+offset ile bulunur); aksi hâlde sayfalar
+  yerleşik kalır ve akış hiç RAM boşaltmaz. Ayrıca bilinmeyen sohbet şablonunda
+  yerleşik `chatml`'e düşülür (tokenizer ChatML ile eğitildi).
+- **0.7.0:** 🎓 panelinde **canlı ilerleme** — Kaggle log akışı (`/kernels/logs/stream`) okunur,
+  `step/tokens/loss/tps` ayrıştırılır, oturum kalanı token/hızdan hesaplanır, ilerleme çubuğu.
+- **0.6.1:** Kaggle durum endpoint'i düzeltildi (`/kernels/status?userName=&kernelSlug=`);
+  kullanıcı adı/slug normalizasyonu (boşluk sil, küçük harf); `KGAT_` token için Bearer auth.
+- **0.6.0:** Kaggle eğitim paneli (🎓): kullanıcı adı + API anahtarı (Keystore AES-GCM ile şifreli),
+  bağlantı testi, notebook durum sorgusu, tarayıcıda açma; INTERNET izni. Canlı loss/ETA yok
+  (Kaggle API çıktıyı checkpointlerle birlikte zip indirir), başlat/durdur yok.
+- **0.5.1:** mesaja uzun basınca kopyala; ayarlarda sürüm bilgisi
+- **0.5.0:** sohbet kalıcılığı (`files/chat.json`, atomik yazma, açılışta geri yükleme),
+  bağlam kırpma (yerel token sayacı + `n_ctx` rezervi; eski turlar düşer, hata yerine devam),
+  ayarlar penceresi (sıcaklık, top-p, maks. token, sistem istemi, sohbeti temizle)
+
+## Derleme
+
+- Araçlar: JDK 21, kotlinc 2.5, d8, apksigner, cmake, ninja, aapt2, android.jar (platform-35)
+- NDK sysroot: `$PREFIX/var/lib/proot-distro/containers/ubuntu/rootfs/root/android-sdk/ndk/28.2.13676358`
+- Motor: `engine/llama.cpp` (017c3a7), statik kütüphaneler `build/llama`
+- `build/build-engine.sh` → `libkavra.so` + `libc++_shared.so`
+- `build/build.sh` → aapt2 → R.java → kotlinc (`src/**/*.kt`) → d8 → zip + jniLibs → apksigner
+- Keystore: `build/kavra.keystore` (parola `kavra123`)
+- zipalign yok (Termux paketi yok); sideload'da sorun çıkarmıyor
+
+## Dosyalar
+
+| Yol | İçerik |
+|---|---|
+| `app/src/com/kavra/app/MainActivity.kt` | Arayüz, sohbet, model akışı, izinler |
+| `app/src/com/kavra/app/ModelStore.kt` | Tarama, GGUF başlık okuyucu, önbellek, kopyalama |
+| `app/src/com/kavra/app/ModelSheet.kt` | Uygulama içi model seçici penceresi |
+| `app/src/com/kavra/app/SettingsSheet.kt` | Sohbet ayarları penceresi |
+| `app/src/com/kavra/app/TrainingSheet.kt` | Kaggle eğitim paneli |
+| `app/src/com/kavra/app/KaggleClient.kt` | Kaggle REST istemcisi (Basic auth) |
+| `app/src/com/kavra/app/KaggleStore.kt` | Kaggle kimlik bilgileri, Keystore şifreleme |
+| `app/src/com/kavra/app/Llama.kt` | JNI köprüsü (KavraEngine) |
+| `app/src/com/kavra/app/kavra_engine.cpp` | llama.cpp JNI motoru |
+| `docs/PLAN-v0.3.md` | Otomatik keşif planı + v0.4 notları |
+| `training/build_corpus.py` | Lisans filtreli, dil dengeli korpus toplayıcı (test edildi) |
+| `docs/DURUM.md` | Bu dosya |
+
+## Eğitim kiti (hazır)
+
+`training/` altında:
+
+| Dosya | İş |
+|---|---|
+| `configs/kavra-650m.json` | 24 katman / 1536 / 12 kafa / 4 KV / 4096 FFN / 16K sözlük / 4096 bağlam |
+| `train_tokenizer.py` | 16K BPE, kod + Türkçe, ChatML özel tokenları |
+| `prepare_data.py` | Temizlik, sha1 tekrar ayıklama, uint16 train/val shard |
+| `train.py` | Ön eğitim: fp16 + GradScaler, 8-bit AdamW, grad checkpointing, resume, `metrics.json`, STOP dosyası |
+| `sft.py` | Talimat + `<tool_call>` eğitimi, prompt maskeli |
+| `export_hf.py` | Checkpoint → HF safetensors + config + tokenizer |
+| `convert_gguf.sh` | f16 GGUF → Q4_K_M + Q8_0 |
+| `kaggle/kavra-code-650m.ipynb` | Uçtan uca notebook (25 hücre) |
+| `README.md` | Akış, süre, kota, dürüst beklenti |
+
+Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri ağırlığı Aşama 2'de artar).
+
+## Eksikler (2026-12-05 envanteri)
+
+### Model / veri
+- Cihazda GGUF yok; motor gerçek modelle hiç çalışmadı; doğrulama/çıkarım/katman akışı test edilmedi
+- Korpus toplayıcı var (`training/build_corpus.py`); ilk korpus 16,3M token (bootstrap).
+  Kaliteli model için çok daha büyük permissive korpus gerekli (Chinchilla ~13B token).
+- Tokenizer eğitildi (16K BPE); ön eğitim koşuyor; SFT verisi ve değerlendirme seti yok
+
+### Uygulama
+- ~~Eğitim sekmesi yok~~ (0.6.0; 0.7.0 canlı ilerleme; 0.8.0 GGUF indirme)
+- ~~Bağlam taşması~~ (0.5.0), ~~sohbet kalıcı değil~~ (0.5.0), ~~ayar ekranı yok~~ (0.5.0)
+- ~~Kod bloğu kopyalama yok~~ (0.8.0), ~~iki model slotu yok~~ (0.8.0),
+  ~~indirme ilerlemesi yok~~ (0.8.0), ~~RAM ön kontrolü yok~~ (0.8.0 katman akışı otomatiği)
+- 0.8.0 kurulum onayı bekliyor; başlat/durdur yok (Kaggle API'de iptal uç noktası yok)
+
+### Ajan
+- `<tool_call>` ayrıştırma, GBNF zorunlu JSON, plan→araç→gözlem, onay,
+  MCP, skill, RAG, kalıcı bellek: hiçbiri yok
+
+## Sıradaki
+
+1. ~~Eğitim kiti + Kaggle notebook~~ (bitti)
+1b. ~~Uygulama sağlamlaştırma: kalıcılık, bağlam kırpma, ayarlar~~ (0.5.0)
+1c. ~~Korpus toplayıcı~~ (bitti; ilk korpus 16,3M token)
+2. **0.8.0 kurulumu + ilk GGUF** — 03:10 UTC otomasyonu çıktıyı indirir, `tools/gguf_check.py`
+   ile doğrular; kullanıcı uygulamada modeli seçer, ilk gerçek çıkarım ölçülür
+3. **Hız/RAM karşılaştırması** — aynı modelde katman akışı açık vs kapalı: tok/s, RSS/PSS
+4. **Aşama 2 korpus + SFT** — çok daha büyük permissive korpus, talimat/tool_call verisi
+5. **v0.9.0 ajan** — tek adımlı GBNF zorunlu tool JSON + onay; çok adımlı döngü 650M'de güvenilir değil
+6. **v1.0** — daha büyük model/korpus, MCP/skill/RAG/bellek
+
+## Eğitim durumu (2026-12-05)
+
+- Kaggle hesabı: `yasintakhirov`; erişim anahtarı `~/.kaggle/access_token` (depoya yazılmadı).
+- Datasetler: `yasintakhirov/kavra-training-kit`, `yasintakhirov/kavra-corpus`.
+- Notebook: `yasintakhirov/kavra-code-650m` (v3), **T4 x2**, 2026-12-05 15:36 UTC'de başladı.
+- Korpus: **16.297.887** eğitim tokenı, 78.762 doğrulama, 11.592 doküman (16K BPE).
+- Model: 629,2M parametre; 100M token hedefi; `--session-hours 10.5`; ölçülen ~**1.829 token/s**.
+- İlk koşu **seq_len 2048** ile eğitildi (Aşama 2'de 4096). Uygulamanın varsayılan bağlamı bu yüzden
+  2048; ayarlardan 4096'ya çıkarılabilir (model GGUF'u daha yüksek bağlam bildirse bile).
+- Durum (16:34 UTC): step 740/763, 6,1M token, loss 6,53, ~1.838 token/s, durum `running`.
+- Not: `train.py` adım sayacı mikro-adım, `total_steps` ise optimizer adımıydı; LR çizelgesi
+  bu yüzden 16,4M tokenda tepeye çıkıp 0,1'e düşüyordu. Düzeltme kit dataset v2'de (sonraki koşu için);
+  çalışan koşu eski çizelgeyle devam ediyor; 763. mikro-adımdan sonra LR 3e-5 tabanında sabitlenir
+  ve koşu 100M token / 10,5 saat sınırına kadar sürer (kabul edilebilir bootstrap).
+- Beklenen: oturum ~02:06 UTC'de durur (~69M token), ardından HF export + Q4_K_M (~20-30 dk).
+- Çıktı temizleme hücresi yalnızca Q4_K_M GGUF'u ve metrikleri bırakır (checkpoint/HF/f16 silinir).
+- Aşama 2 korpus betiği hazır: `training/collect_stage2.sh` (32 permissive depo, hedef MB ayarlı;
+  henüz çalıştırılmadı, birkaç GB indirir).
+- Doğrulama aracı: `tools/gguf_check.py` (başlık + tensör tablosu; arch/katman/vocab/quant denetimi,
+  `--expect-arch llama --expect-layers 24 --expect-vocab 16384`). 03:10 UTC otomasyonu bunu kullanır.
+- Düzeltmeler: `prepare_data.py` artık kod girintisini koruyor (yalnızca hash için sıkıştırıyor)
+  ve belgeler arasına `</s>` ekliyor; notebook dataset yollarını `/kaggle/input` altında otomatik buluyor.
+
+## Dürüst notlar
+
+- Cihazda henüz `.gguf` yok; uygulama model yokken “bulunamadı” diyor.
+- 16,3M tokenlık korpus 650M model için çok küçük (Chinchilla ~13B token ister); bu ilk çalıştırma
+  boru hattını kanıtlar, kaliteli model değildir. Sonraki adım: çok daha büyük permissive korpus.
+- GGUF başlık okuyucusu gerçek modelle test edilmedi (test modeli kullanılmıyor).
+- Arka plandan uygulama başlatılamıyor; kurulum ve açılış telefonda elle yapılıyor.

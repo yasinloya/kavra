@@ -1,0 +1,30 @@
+# Build outputs and local signing secrets
+build/out/
+build/classes/
+build/gen/
+build/dex/
+build/llama/
+build/*.apk
+build/*.log
+build/*.zip
+build/*.txt
+build/*.keystore
+build/*.part
+build/local.env
+build/c.dex
+build/kaggle-*/
+
+# llama.cpp checkout is cloned separately (see README)
+engine/llama.cpp/
+
+# Model weights, corpus and caches
+*.gguf
+training/data/
+training/__pycache__/
+__pycache__/
+*.pyc
+
+# Credentials
+.kaggle/
+kaggle.json
+*.token

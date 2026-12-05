@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="kavra_bg">#0B0F14</color>
+    <color name="kavra_surface">#151B23</color>
+    <color name="kavra_accent">#4ADE80</color>
+</resources>

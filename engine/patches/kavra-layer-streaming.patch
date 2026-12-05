@@ -1,0 +1,54 @@
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
+index 56943f0..051349f 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -1338,6 +1338,16 @@ static void ggml_compute_forward_mul_mat_scale(
+     }
+ }
+ 
++
++// Kavra: optional hook for layer-by-layer weight streaming.
++extern void kavra_layer_touch(const char * name) __attribute__((weak));
++
++static inline void kavra_touch_tensor(const struct ggml_tensor * t) {
++    if (kavra_layer_touch != NULL && t != NULL && t->name[0] != '\0') {
++        kavra_layer_touch(t->name);
++    }
++}
++
+ void ggml_compute_forward_mul_mat(
+         const struct ggml_compute_params * params,
+               struct ggml_tensor * dst) {
+@@ -1345,6 +1355,8 @@ void ggml_compute_forward_mul_mat(
+     const struct ggml_tensor * src0 = dst->src[0];
+     const struct ggml_tensor * src1 = dst->src[1];
+ 
++    if (params->ith == 0) kavra_touch_tensor(src0);
++
+     const int32_t hint = ggml_get_op_params_i32(dst, 1);
+     if (hint == GGML_HINT_SRC0_IS_HADAMARD && !params->use_ref) {
+         ggml_compute_forward_fwht(params, dst);
+@@ -1698,6 +1710,8 @@ static void ggml_compute_forward_mul_mat_id(
+     const struct ggml_tensor * src1 = dst->src[1];
+     const struct ggml_tensor * ids = dst->src[2];
+ 
++    if (params->ith == 0) kavra_touch_tensor(src0);
++
+     GGML_TENSOR_BINARY_OP_LOCALS
+ 
+     const int ith = params->ith;
+diff --git a/src/llama-model.cpp b/src/llama-model.cpp
+index 4de6e71..d775442 100644
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -2003,7 +2003,9 @@ bool llama_model_base::load_tensors(llama_model_loader & ml) {
+ 
+     load_prec_policy(ml);
+ 
+-    ml.init_mappings(true, use_mlock ? &pimpl->mlock_mmaps : nullptr);
++    // Kavra: low-RAM layer streaming must not populate the whole mapping.
++    const bool mmap_prefetch = getenv("KAVRA_MMAP_NO_PREFETCH") == nullptr;
++    ml.init_mappings(mmap_prefetch, use_mlock ? &pimpl->mlock_mmaps : nullptr);
+     pimpl->mappings.reserve(ml.mappings.size());
+ 
+     // create the backend buffers
