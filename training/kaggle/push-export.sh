@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # Export the finished 650M training output to Q4_K_M GGUF on Kaggle.
 #
-# The notebook uses the previous kernel output as a kernel source, so the HF
-# safetensors do not have to be downloaded to the phone and uploaded again.
+# Preferred path: the previous kernel output is mounted as a kernel source.
+# Kaggle only accepts successful kernels as sources; if the run stopped at
+# session_limit/error, pass a JSON file of signed output URLs instead:
+#
+#   KAVRA_HF_URLS_FILE=hf_urls.json bash training/kaggle/push-export.sh
+#
 # Conversion + quantisation are CPU-only; GPU is intentionally disabled.
 #
 # Usage: bash training/kaggle/push-export.sh
@@ -31,6 +35,15 @@ SOURCE_ID="$USER/kavra-code-650m"
 
 rm -rf "$NB"; mkdir -p "$NB"
 cp "$ROOT/training/kaggle/kavra-export.ipynb" "$NB/notebook.ipynb"
+
+SOURCES="[\"$SOURCE_ID\"]"
+URLS_FILE="${KAVRA_HF_URLS_FILE:-}"
+if [ -n "$URLS_FILE" ]; then
+  python3 "$ROOT/training/kaggle/inject_signed_urls.py" \
+    "$NB/notebook.ipynb" "$URLS_FILE" "$NB/notebook.ipynb"
+  SOURCES="[]"
+fi
+
 cat > "$NB/kernel-metadata.json" <<EOF
 {
   "id": "$NB_ID",
@@ -43,11 +56,11 @@ cat > "$NB/kernel-metadata.json" <<EOF
   "enable_internet": true,
   "dataset_sources": [],
   "competition_sources": [],
-  "kernel_sources": ["$SOURCE_ID"]
+  "kernel_sources": $SOURCES
 }
 EOF
 
-echo "==> $NB_ID başlatılıyor (kaynak: $SOURCE_ID)"
+echo "==> $NB_ID başlatılıyor (kaynak: ${URLS_FILE:-$SOURCE_ID})"
 kaggle kernels push -p "$NB"
 echo "Durum: kaggle kernels status $NB_ID"
 echo "Log:   python3 training/kaggle/watch.py $NB_ID 20"

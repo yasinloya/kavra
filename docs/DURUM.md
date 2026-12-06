@@ -170,7 +170,7 @@ Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri a
 - ~~Bağlam taşması~~ (0.5.0), ~~sohbet kalıcı değil~~ (0.5.0), ~~ayar ekranı yok~~ (0.5.0)
 - ~~Kod bloğu kopyalama yok~~ (0.8.0), ~~iki model slotu yok~~ (0.8.0),
   ~~indirme ilerlemesi yok~~ (0.8.0), ~~RAM ön kontrolü yok~~ (0.8.0 katman akışı otomatiği)
-- 0.8.0 kurulum onayı bekliyor; başlat/durdur yok (Kaggle API'de iptal uç noktası yok)
+- 0.9.3 kurulum onayı bekliyor; başlat/durdur yok (Kaggle API'de iptal uç noktası yok)
 
 ### Ajan
 - `<tool_call>` ayrıştırma, GBNF zorunlu JSON, plan→araç→gözlem, onay,
