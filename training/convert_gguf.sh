@@ -7,6 +7,14 @@ HF_DIR="${1:?hf model dir}"
 OUT_DIR="${2:?output dir}"
 LLAMA="${3:-llama.cpp}"
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Our tokenizer is ByteLevel BPE; upstream llama.cpp does not know its hash.
+# The export notebook sets KAVRA_TOKENIZER_HASH to the value computed from the
+# actual tokenizer; the fallback is the 2026-12 training hash.
+python3 "$SCRIPT_DIR/patch_llama_cpp.py" "$LLAMA" \
+  ${KAVRA_TOKENIZER_HASH:+--hash "$KAVRA_TOKENIZER_HASH"}
+
 mkdir -p "$OUT_DIR"
 
 python3 "$LLAMA/convert_hf_to_gguf.py" "$HF_DIR" \

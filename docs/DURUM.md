@@ -1,6 +1,6 @@
 # Kavra — Durum Özeti
 
-Son güncelleme: 2026-12-05
+Son güncelleme: 2026-12-06
 Proje: `/data/user/0/ai.antigem/files/home/projects/kavra`
 
 ## Ürün
@@ -20,13 +20,31 @@ Uygulama model içermez; GGUF'u bulur, doğrular, yükler.
 
 ## Güncel sürüm
 
-**0.9.2** (versionCode 17) — Eğitim kalitesi paneli (train/val loss, epoch, en iyi val,
-overfitting uyarısı, `metrics.json` okuma) ve ayrıntılı model slot kartları
-(Kavra Fast 650M / Repus 1.5B; RAM, bağlam, hız tahmini). APK: `build/kavra-0.9.2.apk`
-(~6,6 MB), kopya `/sdcard/Download/Kavra/` · md5 `ffcf88ee00629ed731dedcc7b21e7c41`.
+**0.9.3** (versionCode 18) — İlk gerçek GGUF'u üretme ve çalıştırma sürümü:
+GGUF indirme filtresi, net dönüşüm hataları, `MODEL-ARCH-001` mimari/sözlük
+denetimi, token tabanlı ilerleme ve model başına ilk çıkarım ölçümü.
+APK: `build/kavra-0.9.3.apk` (~6,6 MB), kopya `/sdcard/Download/Kavra/` ·
+md5 `5bb085e519d6889f454d7dd85c210f76`.
 Kod: https://github.com/yasinloya/kavra (public).
 
 İçerik:
+- **0.9.3:** 🎓 GGUF indirmesi artık yalnızca gerçek model dosyasını seçer;
+  `llama.cpp/**/ggml-vocab-*.gguf` test dosyaları elenir, `kavra/` altındaki
+  Q4_K_M önceliklidir. Koşu `running/error/complete` ise ayrı ve dürüst hata
+  mesajı verilir; `error` durumunda Kaggle logundan BPE/tokenizer/quant ipucu
+  okunur. İndirilen dosya 50 MB'tan küçükse ya da mimari uymuyorsa silinir.
+  Yükleme öncesi **MODEL-ARCH-001**: `llama`, 16384 vocab, 16–64 katman;
+  Kavra Fast slotu ayrıca 24 katman ister. Sorun Giderme'ye 20. kontrol eklendi.
+  Canlı ilerlemede `step > total_steps` ise adım satırı "toplam adım geçersiz"
+  olur ve yüzde/ETA token hedefine göre hesaplanır. Model ilk kez yüklenince
+  8 tokenlık **gerçek ilk çıkarım testi** çalışır: yükleme ms, ilk bayt, tok/s,
+  RSS/PSS sohbete yazılır (dosya başına bir kez).
+- **0.9.3 eğitim hattı:** `training/patch_llama_cpp.py` ByteLevel BPE hash'ini
+  llama.cpp dönüştürücüsüne tanıtır; `training/kaggle/kavra-export.ipynb` yalnızca
+  GGUF üretir (F16 → Q4_K_M) ve `llama / 24 katman / 16384 vocab` doğrular.
+  `train.py` val loss iyileştiğinde `ckpt_best.pt` yazar; `export_hf.py` varsa
+  en iyi checkpoint'i kullanır. `metrics.json`'a `best_val`, `epoch`,
+  `train_tokens` yazılır.
 - **0.9.2:** 🎓 panelinde **Eğitim kalitesi** bölümü: canlı logdan train loss, val loss,
   epoch, en iyi val; val loss 2 ölçüm üst üste artarsa **overfitting uyarısı**.
   Eğitim bitince **Metrikleri getir** ile çıktıdaki `metrics.json` okunur (Kaggle çalışırken
@@ -138,10 +156,10 @@ Kod: https://github.com/yasinloya/kavra (public).
 
 Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri ağırlığı Aşama 2'de artar).
 
-## Eksikler (2026-12-05 envanteri)
+## Eksikler (2026-12-06 envanteri)
 
 ### Model / veri
-- Cihazda GGUF yok; motor gerçek modelle hiç çalışmadı; doğrulama/çıkarım/katman akışı test edilmedi
+- Cihazda GGUF henüz yok; motor gerçek modelle hiç çalışmadı; doğrulama/çıkarım/katman akışı test edilmedi. 0.9.3 export koşusu Q4_K_M üretmek için çalıştırıldı.
 - Korpus toplayıcı var (`training/build_corpus.py`); ilk korpus 16,3M token (bootstrap).
   Kaliteli model için çok daha büyük permissive korpus gerekli (Chinchilla ~13B token).
 - Tokenizer eğitildi (16K BPE); ilk ön eğitim koşusu 68,4M tokenda oturum sınırıyla durdu;
@@ -163,11 +181,11 @@ Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri a
 1. ~~Eğitim kiti + Kaggle notebook~~ (bitti)
 1b. ~~Uygulama sağlamlaştırma: kalıcılık, bağlam kırpma, ayarlar~~ (0.5.0)
 1c. ~~Korpus toplayıcı~~ (bitti; ilk korpus 16,3M token)
-2. **İlk GGUF** — mevcut `ckpt_last.pt`'den HF export + Q4_K_M; `tools/gguf_check.py`
-   ile doğrula; kullanıcı uygulamada modeli seçer, ilk gerçek çıkarım ölçülür
+2. **İlk GGUF** — `kavra-export-650m` koşusu F16 → Q4_K_M üretir; `tools/gguf_check.py`
+   ile doğrula; kullanıcı uygulamada modeli seçer, 0.9.3 ilk çıkarımı ölçer
 3. **Hız/RAM karşılaştırması** — aynı modelde katman akışı açık vs kapalı: tok/s, RSS/PSS
 4. **Aşama 2 korpus + SFT** — çok daha büyük permissive korpus, talimat/tool_call verisi
-5. **v0.9.0 ajan** — tek adımlı GBNF zorunlu tool JSON + onay; çok adımlı döngü 650M'de güvenilir değil
+5. **v0.10.0 ajan** — tek adımlı GBNF zorunlu tool JSON + onay; çok adımlı döngü 650M'de güvenilir değil
 6. **v1.0** — daha büyük model/korpus, MCP/skill/RAG/bellek
 
 ## Eğitim durumu (2026-12-05)

@@ -9,11 +9,14 @@ Kavra, 650M parametreli Llama tabanlı iki profilli bir modelle çalışır:
 
 ## Durum (Status)
 
-- Güncel sürüm: **0.9.2** (versionCode 17).
+- Güncel sürüm: **0.9.3** (versionCode 18).
 - Sohbet geçmişi çekmecesi, yeni sohbet, iki dil (Türkçe/English), Kaggle
   kota/sıfırlanma bilgisi, cihaz bağlama ve GGUF SHA-256 parmak izi.
 - Eğitim kalitesi paneli (train/val loss, epoch, en iyi val, overfitting uyarısı)
   ve Kavra Fast / Repus model slot kartları (RAM, bağlam, hız tahmini).
+- 0.9.3: GGUF indirme filtresi (test `ggml-vocab-*` dosyalarını atar), net
+  dönüşüm hataları, `MODEL-ARCH-001` mimari/sözlük denetimi, token tabanlı
+  ilerleme ve ilk gerçek çıkarım ölçümü (yükleme ms, ilk bayt, tok/s, RSS/PSS).
 - Eğitim hattı Kaggle GPU'sunda çalışır. Bu depoda **eğitilmiş GGUF yoktur**
   (trained GGUF weights are not included).
 - Hedef: 1 GB RAM, Q4_K_M çıkarım bütçesi ~0,6 GB.
@@ -65,7 +68,7 @@ bash build/build-engine.sh
 bash build/build.sh
 ```
 
-APK: `build/kavra-0.9.2.apk`
+APK: `build/kavra-0.9.3.apk`
 
 ## Eğitim (Training)
 
@@ -77,6 +80,17 @@ python training/prepare_data.py
 python training/train.py
 bash training/convert_gguf.sh
 ```
+
+Biten koşudan telefon boyutunda GGUF üretmek için:
+
+```bash
+bash training/kaggle/push-export.sh
+```
+
+Export notebook'u F16 üretir, Q4_K_M'ye nicemler ve `llama / 24 katman /
+16384 vocab / Q4_K_M` doğrulaması geçmeden çıktı bırakmaz. ByteLevel BPE
+tokenizer'ın hash'i `training/patch_llama_cpp.py` ile llama.cpp dönüştürücüsüne
+tanıtılır.
 
 Korpus yalnızca izin verici lisanslı kaynaklardan toplanır (MIT, Apache-2.0,
 BSD, ISC, Unlicense, 0BSD, CC0). Copyleft/lisanssız kaynaklar atlanır.

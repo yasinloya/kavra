@@ -31,8 +31,8 @@ aapt2 link \
   --java "$BUILD/gen" \
   --min-sdk-version 26 \
   --target-sdk-version 35 \
-  --version-code 17 \
-  --version-name "0.9.2" \
+  --version-code 18 \
+  --version-name "0.9.3" \
   "$BUILD/res.zip"
 
 echo "==> R.java derleme"
@@ -74,10 +74,10 @@ apksigner sign \
   --ks "$ROOT/build/kavra.keystore" \
   --ks-pass "pass:$STORE_PASS" \
   --key-pass "pass:$KEY_PASS" \
-  --out "$ROOT/build/$NAME-0.9.2.apk" \
+  --out "$ROOT/build/$NAME-0.9.3.apk" \
   "$BUILD/$NAME-unsigned.apk"
 
-apksigner verify --print-certs "$ROOT/build/$NAME-0.9.2.apk" | head -5
+apksigner verify --print-certs "$ROOT/build/$NAME-0.9.3.apk" | head -5
 
 echo "==> bitti"
-ls -lh "$ROOT/build/$NAME-0.9.2.apk"
+ls -lh "$ROOT/build/$NAME-0.9.3.apk"

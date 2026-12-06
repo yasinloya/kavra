@@ -197,6 +197,56 @@ class ModelStore(private val ctx: Context) {
     fun describe(file: File): ModelEntry =
         buildEntry(Uri.fromFile(file), file.name, file.length(), file.lastModified(), file)
 
+    /**
+     * Structural checks shared by every load path. This is what turns a random
+     * `.gguf` file into a clear error instead of a native crash. The tokenizer
+     * vocabulary is fixed at 16384 by `train_tokenizer.py`; a different vocab
+     * cannot be used with Kavra/Repus prompts.
+     */
+    fun formatProblem(entry: ModelEntry): String? = when {
+        !entry.valid -> L.t(
+            "Dosya geçerli bir GGUF değil (başlık okunamadı).",
+            "The file is not a valid GGUF (header could not be read)."
+        )
+        entry.sizeBytes < 50L * 1024 * 1024 -> L.t(
+            "Dosya çok küçük (${entry.sizeBytes / (1024 * 1024)} MB); model değil, test GGUF'u olabilir.",
+            "File is too small (${entry.sizeBytes / (1024 * 1024)} MB); it may be a test GGUF, not a model."
+        )
+        entry.arch.lowercase() != "llama" -> L.t(
+            "Mimari '${entry.arch}'; llama bekleniyor.",
+            "Architecture '${entry.arch}'; expected llama."
+        )
+        entry.vocabSize != 16384 -> L.t(
+            "Sözlük ${entry.vocabSize} token; 16384 bekleniyor (Kavra tokenizer).",
+            "Vocabulary ${entry.vocabSize} tokens; expected 16384 (Kavra tokenizer)."
+        )
+        entry.blockCount !in 16..64 -> L.t(
+            "Katman sayısı ${entry.blockCount}; 16–64 aralığında olmalı.",
+            "Layer count ${entry.blockCount}; must be in 16–64."
+        )
+        else -> null
+    }
+
+    /**
+     * Slot-aware check. Kavra Fast is the current 24-layer 650M model; Repus
+     * accepts 16–64 layers until its 1.5B config is frozen.
+     */
+    fun slotProblem(entry: ModelEntry, slot: String = activeSlot()): String? {
+        formatProblem(entry)?.let { return it }
+        if (slot == "fast" && entry.blockCount != 24) {
+            return L.t(
+                "Kavra Fast 24 katman bekliyor; dosyada ${entry.blockCount} katman var.",
+                "Kavra Fast expects 24 layers; this file has ${entry.blockCount}."
+            )
+        }
+        return null
+    }
+
+    fun describeValid(file: File): Pair<ModelEntry, String?> {
+        val entry = describe(file)
+        return entry to slotProblem(entry)
+    }
+
     fun materialize(entry: ModelEntry): File {
         entry.localFile?.let { return it }
         val target = File(modelsDir, safeName(entry.name))

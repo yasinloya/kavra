@@ -13,9 +13,11 @@ GGUF üretir. Hiçbir hazır model yüklenmez.
 | `prepare_data.py` | Temizlik, tekrar ayıklama, uint16 token shard'ları |
 | `train.py` | Ön eğitim: fp16 + GradScaler, 8-bit AdamW, checkpoint/resume, `metrics.json`, STOP |
 | `sft.py` | Talimat + araç çağrısı eğitimi (prompt maskeli) |
-| `export_hf.py` | Checkpoint'i HF safetensors klasörüne çevirir |
+| `export_hf.py` | Checkpoint'i HF safetensors klasörüne çevirir (varsa `ckpt_best.pt`) |
 | `convert_gguf.sh` | GGUF (f16) + Q4_K_M + Q8_0 nicemleme |
+| `patch_llama_cpp.py` | ByteLevel BPE hash'ini llama.cpp dönüştürücüsüne tanıtır |
 | `kaggle/kavra-code-650m.ipynb` | Uçtan uca Kaggle notebook |
+| `kaggle/kavra-export.ipynb` | Biten koşudan yalnızca Q4_K_M GGUF üretir |
 | `requirements.txt` | Bağımlılıklar |
 
 ## Akış
@@ -60,6 +62,20 @@ veya kendi repolarını kullan. Lisanssız kod **kullanma**.
 4. Hücreleri sırayla çalıştır
 5. Aşama 1 bitince notebook'u tekrar çalıştır (checkpoint'ten devam eder),
    `MAX_TOKENS`'ı `2_300_000_000` yap
+
+## GGUF export (eğitim bitince)
+
+Eğitim koşusu `session_limit` ile bitse bile çıktıda `kavra/hf/model.safetensors`
+varsa ayrı export notebook'u yeterlidir:
+
+```bash
+bash training/kaggle/push-export.sh
+```
+
+Bu notebook önceki koşuyu **kernel source** olarak bağlar; F16 GGUF üretir,
+Q4_K_M'ye nicemler ve `llama / 24 katman / 16384 vocab / Q4_K_M` doğrulamasını
+geçmeden çıktı bırakmaz. Tokenizer'ın ByteLevel BPE hash'i tokenizer'dan
+hesaplanıp llama.cpp dönüştürücüsüne geçici olarak eklenir (`patch_llama_cpp.py`).
 
 ## Süre ve kota
 

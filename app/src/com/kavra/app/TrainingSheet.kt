@@ -204,12 +204,24 @@ class TrainingSheet(
                     val m = ((remain % 3600) / 60).toInt()
                     val tok = String.format(Locale.US, "%.2fM", p.tokens)
                     val pct = (p.tokens / 100.0).coerceIn(0.0, 100.0)
-                    liveText.text = L.t(
-                        "Adım ${p.step} / ${p.totalSteps} · $tok token (%.1f%%)\n",
-                        "Step ${p.step} / ${p.totalSteps} · $tok tokens (%.1f%%)\n"
-                    ).format(Locale.US, pct) +
+                    val consistent = p.totalSteps > 0 && p.totalSteps >= p.step
+                    val stepLine = if (consistent) {
+                        L.t("Adım ${p.step} / ${p.totalSteps}", "Step ${p.step} / ${p.totalSteps}")
+                    } else {
+                        L.t(
+                            "Adım ${p.step} · toplam adım geçersiz",
+                            "Step ${p.step} · total step invalid"
+                        )
+                    }
+                    liveText.text = stepLine + " · $tok token (%.1f%%)\n".format(Locale.US, pct) +
                         L.t("Loss ", "Loss ") + String.format(Locale.US, "%.3f", p.loss) + " · ${p.tps} tok/s\n" +
-                        L.t("Oturum bitişine ~${h}s ${m}dk", "Session ends in ~${h}h ${m}m")
+                        L.t("Oturum bitişine ~${h}s ${m}dk", "Session ends in ~${h}h ${m}m") +
+                        if (!consistent) {
+                            L.t(
+                                "\nİlerleme token hedefine göre hesaplanır (eski train.py adım sayacı mikro-adım).",
+                                "\nProgress is based on the token target (the old train.py counted micro-steps)."
+                            )
+                        } else ""
                     liveText.setTextColor(textMain)
                     liveBar.progress = (pct * 10).toInt()
                     updateQuality()
@@ -450,12 +462,24 @@ class TrainingSheet(
         val remain = if (tps > 0) (10.5 * 3600.0) - (tokens.toDouble() / tps) else 0.0
         val h = (remain.coerceAtLeast(0.0) / 3600).toInt()
         val m = ((remain.coerceAtLeast(0.0) % 3600) / 60).toInt()
+        val consistent = total > 0 && total >= step
+        val stepLine = if (consistent) {
+            L.t("Adım $step / $total", "Step $step / $total")
+        } else {
+            L.t("Adım $step · toplam adım geçersiz", "Step $step · total step invalid")
+        }
         liveText.text = L.t(
             "Son veri $fmt · çevrimdışı olabilir\n",
             "Last data $fmt · may be offline\n"
         ) +
-            L.t("Adım $step / $total · ${tokens / 1_000_000.0}M token\n", "Step $step / $total · ${tokens / 1_000_000.0}M tokens\n") +
-            L.t("Loss ", "Loss ") + String.format(Locale.US, "%.3f", loss) + " · $tps tok/s · ~${h}s ${m}m"
+            stepLine + " · ${tokens / 1_000_000.0}M token\n" +
+            L.t("Loss ", "Loss ") + String.format(Locale.US, "%.3f", loss) + " · $tps tok/s · ~${h}s ${m}m" +
+            if (!consistent) {
+                L.t(
+                    "\nİlerleme token hedefine göre hesaplanır.",
+                    "\nProgress is based on the token target."
+                )
+            } else ""
         liveText.setTextColor(textDim)
         liveBar.progress = ((tokens.toDouble() / 100_000_000.0).coerceIn(0.0, 1.0) * 1000).toInt()
         updateQuality()
@@ -510,14 +534,22 @@ class TrainingSheet(
             ui.post {
                 downloadBtn.isEnabled = true
                 if (file == null) {
-                    downloadText.text = L.t("İndirilemedi: $err", "Download failed: $err")
+                    downloadText.text = L.t("İndirilemedi:\n$err", "Download failed:\n$err")
                     downloadText.setTextColor(danger)
                     return@post
                 }
                 val entry = store.describe(file)
-                if (!entry.valid) {
+                val problem = store.formatProblem(entry)
+                if (file.length() < 50L * 1024 * 1024 || problem != null) {
                     file.delete()
-                    downloadText.text = L.t("İndirilen dosya geçerli GGUF değil; silindi.", "Downloaded file is not a valid GGUF; deleted.")
+                    val why = problem ?: L.t(
+                        "Dosya çok küçük; model yerine test GGUF'u indirilmiş olabilir.",
+                        "File is too small; a test GGUF may have been downloaded instead of a model."
+                    )
+                    downloadText.text = L.t(
+                        "MODEL-ARCH-001 · İndirilen dosya kullanılamaz; silindi.\n$why",
+                        "MODEL-ARCH-001 · Downloaded file is unusable; deleted.\n$why"
+                    )
                     downloadText.setTextColor(danger)
                 } else {
                     downloadText.text = L.t("Model hazır: ", "Model ready: ") + "${entry.name}\n${entry.metaLine}"

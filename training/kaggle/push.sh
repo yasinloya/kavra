@@ -54,6 +54,7 @@ echo "Kaggle kullanıcısı: $USER"
 KIT="$BUILD/kaggle-kit"
 rm -rf "$KIT"; mkdir -p "$KIT"
 (cd "$TRAIN" && tar --exclude=data --exclude=kaggle --exclude=__pycache__ -cf - .) | (cd "$KIT" && tar -xf -)
+cp "$ROOT/tools/gguf_check.py" "$KIT/gguf_check.py"
 cat > "$KIT/dataset-metadata.json" <<EOF
 {
   "title": "Kavra Training Kit",

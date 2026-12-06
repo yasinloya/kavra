@@ -61,6 +61,7 @@ class MainActivity : Activity() {
     private var scanning = false
     private var loading = false
     private var sending = false
+    private var smokeTesting = false
     private var greeted = false
     private var permissionLost = false
     private var sheet: ModelSheet? = null
@@ -973,6 +974,20 @@ class MainActivity : Activity() {
             Toast.makeText(this, L.t("Şu an meşgul", "Busy right now"), Toast.LENGTH_SHORT).show()
             return
         }
+        val problem = store.slotProblem(entry)
+        if (problem != null) {
+            statusLine.text = L.t("Model uyumsuz", "Model is incompatible")
+            addBubble(
+                L.t(
+                    "MODEL-ARCH-001 · $problem\n" +
+                        "Kavra yalnızca kendi eğittiği llama GGUF'larını yükler.",
+                    "MODEL-ARCH-001 · $problem\n" +
+                        "Kavra only loads its own trained llama GGUFs."
+                ),
+                false
+            )
+            return
+        }
         loading = true
         statusLine.text = L.t("Model hazırlanıyor…", "Preparing model…")
         val note = addBubble(L.t("Model yükleniyor: ${entry.name}", "Loading model: ${entry.name}"), false)
@@ -984,6 +999,7 @@ class MainActivity : Activity() {
             var error: String? = null
             var loadedCtx = 0
             var loadedLow = false
+            var loadMs = 0L
             try {
                 file = store.materialize(entry)
                 val threads = Runtime.getRuntime().availableProcessors().coerceIn(2, 6)
@@ -992,7 +1008,9 @@ class MainActivity : Activity() {
                 val lowRam = shouldUseLowRam(entry, nCtx)
                 loadedCtx = nCtx
                 loadedLow = lowRam
+                val t0 = System.currentTimeMillis()
                 info = engine.load(file.absolutePath, nCtx, threads, kvQ8, lowRam)
+                loadMs = System.currentTimeMillis() - t0
                 if (info == null) error = engine.lastError ?: "bilinmiyor"
             } catch (t: Throwable) {
                 error = t.message ?: t.javaClass.simpleName
@@ -1007,8 +1025,10 @@ class MainActivity : Activity() {
                     updateChip()
                     val mode = if (loadedLow) L.t("katman akışı", "layer streaming") else L.t("hız", "speed")
                     statusLine.text = L.t(
-                        "Hazır · ${entry.quant.ifEmpty { "model" }} · bağlam $loadedCtx · $mode · ${if (kvQ8) "KV Q8" else "KV F16"}",
-                        "Ready · ${entry.quant.ifEmpty { "model" }} · context $loadedCtx · $mode · ${if (kvQ8) "KV Q8" else "KV F16"}"
+                        "Hazır · ${entry.quant.ifEmpty { "model" }} · bağlam $loadedCtx · " +
+                            "yükleme ${loadMs} ms · $mode · ${if (kvQ8) "KV Q8" else "KV F16"}",
+                        "Ready · ${entry.quant.ifEmpty { "model" }} · context $loadedCtx · " +
+                            "load ${loadMs} ms · $mode · ${if (kvQ8) "KV Q8" else "KV F16"}"
                     )
                     note.text = L.t("Model hazır: $loadName", "Model ready: $loadName")
                     val loaded = file
@@ -1029,11 +1049,50 @@ class MainActivity : Activity() {
                                 }
                             }
                         }.start()
+                        runFirstInferenceTest(entry, loadMs)
                     }
                 } else {
                     statusLine.text = L.t("Model yüklenemedi", "Model failed to load")
                     note.text = L.t("Model yüklenemedi.\nSebep: ${error ?: "bilinmiyor"}", "Model failed to load.\nReason: ${error ?: "unknown"}")
                 }
+            }
+        }.start()
+    }
+
+    /**
+     * First real-inference measurement for each model file: 8 tokens with the
+     * loaded engine. Runs once per file (size + name key) and reports actual
+     * load time, first byte, tok/s and RSS/PSS. Nothing is simulated.
+     */
+    private fun runFirstInferenceTest(entry: ModelEntry, loadMs: Long) {
+        val key = "smoke_v1_${entry.name}_${entry.sizeBytes}"
+        val prefs = getSharedPreferences("kavra", MODE_PRIVATE)
+        if (prefs.getBoolean(key, false) || smokeTesting || !engine.ready) return
+        smokeTesting = true
+        sending = true
+        sendBtn.text = "■"
+        statusLine.text = L.t("İlk çıkarım testi…", "First inference test…")
+        Thread {
+            val result = measureGeneration(
+                engine,
+                L.t(
+                    "yükleme $loadMs ms · ${entry.name}",
+                    "load $loadMs ms · ${entry.name}"
+                )
+            )
+            val failed = result.contains("hata:") || result.contains("başlatamadı") ||
+                result.contains("could not start")
+            if (!failed) prefs.edit().putBoolean(key, true).apply()
+            ui.post {
+                smokeTesting = false
+                sending = false
+                sendBtn.text = "↑"
+                statusLine.text = if (failed) {
+                    L.t("İlk çıkarım testi başarısız", "First inference test failed")
+                } else {
+                    L.t("Hazır · ilk çıkarım ölçüldü", "Ready · first inference measured")
+                }
+                addBubble(L.t("İlk çıkarım: ", "First inference: ") + result, false)
             }
         }.start()
     }

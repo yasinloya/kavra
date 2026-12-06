@@ -418,7 +418,14 @@ class KaggleClient(private val username: String, private val apiKey: String) {
         return if (len > 0) len + offset else 0L
     }
 
-    /** Picks the Q4_K_M (or first) GGUF from the notebook output. */
+    /**
+     * Picks the real model GGUF from the notebook output.
+     *
+     * A finished Kaggle notebook also contains llama.cpp's `ggml-vocab-*.gguf`
+     * test files under `llama.cpp/`. Those are tiny tokenizer fixtures, not
+     * models, so they are filtered out before ranking. The preferred pick is
+     * the Q4_K_M artifact under `kavra/`; nothing is guessed or fabricated.
+     */
     fun downloadModel(
         slug: String,
         target: File,
@@ -426,13 +433,109 @@ class KaggleClient(private val username: String, private val apiKey: String) {
     ): Pair<File?, String> {
         val (files, err) = listOutputs(slug)
         if (err.isNotEmpty()) return null to err
-        val gguf = files.filter { it.name.lowercase().endsWith(".gguf") }
-        if (gguf.isEmpty()) return null to "Çıktıda .gguf yok (eğitim bitmemiş olabilir)"
-        val pick = gguf.firstOrNull { it.name.contains("Q4_K_M", true) } ?: gguf.first()
+
+        val allGguf = files.filter { it.name.lowercase().endsWith(".gguf") }
+        val models = allGguf.filter { isModelGguf(it.name) }
+        if (models.isEmpty()) {
+            val state = kernelState(slug)
+            val extra = when (state) {
+                "running", "queued" -> "Koşu hâlâ $state; GGUF bitince tekrar dene."
+                "error" -> "Koşu hata ile bitti. " + (conversionHint(slug) ?: "Çıktıda model GGUF'u yok (convert/quant tamamlanmamış).")
+                "complete" -> "Koşu tamamlandı ama çıktıda model GGUF'u yok; GGUF dönüşüm hücresi çalışmamış."
+                else -> "Çıktıda model GGUF'u yok (eğitim/dönüşüm bitmemiş olabilir)."
+            }
+            val onlyTests = allGguf.isNotEmpty()
+            val suffix = if (onlyTests) {
+                "\nYalnızca llama.cpp test GGUF'ları bulundu (ggml-vocab-*); bunlar model değil."
+            } else ""
+            return null to (extra + suffix)
+        }
+
+        val pick = models.sortedWith(
+            compareBy<OutputFile> { ggufRank(it.name) }.thenBy { it.name }
+        ).first()
         val name = pick.name.substringAfterLast('/')
         val dest = File(target.parentFile, name)
         val e = download(outputUrl(slug, pick), dest, onProgress)
         return if (e == null) dest to "" else null to e
+    }
+
+    private fun isModelGguf(name: String): Boolean {
+        val n = name.lowercase()
+        if (!n.endsWith(".gguf")) return false
+        if (n.contains("ggml-vocab")) return false
+        if (n.contains("llama.cpp/")) return false
+        if (n.contains("/build/")) return false
+        return true
+    }
+
+    /** Lower is better: Kavra Q4_K_M, any Kavra GGUF, Q4_K_M, then anything. */
+    private fun ggufRank(name: String): Int {
+        val n = name.lowercase()
+        val kavra = n.contains("kavra/")
+        val q4 = n.contains("q4_k_m") || n.contains("q4-k-m")
+        return when {
+            kavra && q4 -> 0
+            kavra -> 1
+            q4 -> 2
+            else -> 3
+        }
+    }
+
+    private fun kernelState(slug: String): String {
+        val r = kernelStatus(slug)
+        if (!r.ok) return ""
+        return try {
+            JSONObject(r.body).optString("status", "")
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    /**
+     * Short, factual hint from the kernel log when the run ended in `error`.
+     * Only known conversion/quantisation failures are reported; an unknown log
+     * returns null so the caller can show the generic message.
+     */
+    private fun conversionHint(slug: String): String? {
+        val parts = slug.trim().trim('/').split('/')
+        if (parts.size != 2 || parts.any { it.isBlank() }) return null
+        var conn: HttpURLConnection? = null
+        var hint: String? = null
+        try {
+            val url = URL(
+                "https://www.kaggle.com/api/v1/kernels/logs/stream/" +
+                    enc(parts[0]) + "/" + enc(parts[1])
+            )
+            conn = url.openConnection() as HttpURLConnection
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 8000
+            conn.readTimeout = 5000
+            conn.setRequestProperty("Authorization", authHeader())
+            conn.setRequestProperty("Accept", "text/event-stream")
+            val reader = conn.inputStream.bufferedReader()
+            val deadline = System.currentTimeMillis() + 7000
+            while (System.currentTimeMillis() < deadline) {
+                val line = reader.readLine() ?: break
+                when {
+                    line.contains("BPE pre-tokenizer was not recognized") ->
+                        hint = "Neden: BPE pre-tokenizer tanınmadı (tokenizer hash'i llama.cpp'de yok)."
+                    line.contains("FileNotFoundError") && line.contains("tokenizer.model") ->
+                        hint = "Neden: dönüştürücü SentencePiece tokenizer.model arıyor; model ByteLevel BPE."
+                    line.contains("NotImplementedError") ->
+                        hint = "Neden: llama.cpp dönüştürücüsü bu tokenizer'ı desteklemiyor."
+                    line.contains("llama-quantize: not found") ->
+                        hint = "Neden: llama-quantize derlenmemiş."
+                    line.contains("No space left on device") ->
+                        hint = "Neden: Kaggle çalışma alanı doldu."
+                }
+            }
+        } catch (_: Throwable) {
+            // Log unavailable: return no hint instead of inventing one.
+        } finally {
+            conn?.disconnect()
+        }
+        return hint
     }
 
     private fun httpError(r: Response): String = when (r.code) {

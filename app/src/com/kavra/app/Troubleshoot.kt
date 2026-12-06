@@ -94,7 +94,7 @@ class TroubleshootRunner(
     ) {
         val startedAt = System.currentTimeMillis()
         val checks = ArrayList<CheckResult>()
-        val total = 17
+        val total = 20
         var index = 0
 
         fun step(label: String) {
@@ -135,6 +135,9 @@ class TroubleshootRunner(
 
         step(L.t("GGUF dosyaları", "GGUF files"))
         add(guard("MODEL-GGUF-001", SEC_MODEL, L.t("GGUF dosyaları", "GGUF files")) { checkModels() })
+
+        step(L.t("Mimari ve sözlük", "Architecture and vocabulary"))
+        add(guard("MODEL-ARCH-001", SEC_MODEL, L.t("Mimari ve sözlük", "Architecture and vocabulary")) { checkArchitecture() })
 
         step(L.t("Parçalı model", "Split model"))
         add(guard("MODEL-SPLIT-001", SEC_MODEL, L.t("Parçalı model", "Split model")) { checkSplits() })
@@ -465,6 +468,53 @@ class TroubleshootRunner(
         return CheckResult(
             "MODEL-GGUF-001", SEC_MODEL, "ok", L.t("${models.size} GGUF hazır", "${models.size} GGUFs ready"),
             "${first.name} · ${first.metaLine}", "", data
+        )
+    }
+
+    private fun checkArchitecture(): CheckResult {
+        val entry = selectedModel()
+            ?: return CheckResult(
+                "MODEL-ARCH-001", SEC_MODEL, "skip",
+                L.t("Mimari denetimi", "Architecture check"),
+                L.t("Model yok.", "No model.")
+            )
+        val problem = store.formatProblem(entry)
+        val data = linkedMapOf(
+            "name" to entry.name,
+            "arch" to entry.arch,
+            "layers" to entry.blockCount.toString(),
+            "vocab" to entry.vocabSize.toString(),
+            "slot" to store.activeSlot()
+        )
+        if (problem != null) {
+            return CheckResult(
+                "MODEL-ARCH-001", SEC_MODEL, "error",
+                L.t("Model mimarisi uyumsuz", "Model architecture is incompatible"),
+                problem,
+                L.t(
+                    "Kavra yalnızca llama + 16384 sözlük + 16–64 katman yükler. " +
+                        "Fast slotu ayrıca 24 katman ister.",
+                    "Kavra only loads llama + 16384 vocabulary + 16–64 layers. " +
+                        "The Fast slot additionally requires 24 layers."
+                ),
+                data
+            )
+        }
+        val slotIssue = store.slotProblem(entry)
+        if (slotIssue != null) {
+            return CheckResult(
+                "MODEL-ARCH-001", SEC_MODEL, "warn",
+                L.t("Slot beklentisi farklı", "Slot expectation differs"),
+                slotIssue,
+                L.t("Modeli uygun slota ata ya da başka model seç.", "Assign it to the right slot or pick another model."),
+                data
+            )
+        }
+        return CheckResult(
+            "MODEL-ARCH-001", SEC_MODEL, "ok",
+            L.t("Mimari uygun", "Architecture is compatible"),
+            "${entry.arch} · ${entry.blockCount} katman · ${entry.vocabSize} vocab",
+            "", data
         )
     }
 

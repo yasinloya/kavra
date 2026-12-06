@@ -183,7 +183,7 @@ def main() -> None:
     state = "running"
     stop_reason = ""
 
-    def save_checkpoint(tag: str) -> None:
+    def save_checkpoint(tag: str, promote: bool = True) -> None:
         path = os.path.join(args.out, f"ckpt_{tag}.pt")
         torch.save({
             "model": model.state_dict(),
@@ -196,11 +196,15 @@ def main() -> None:
             "args": vars(args),
             "saved_at": datetime.now(timezone.utc).isoformat(),
         }, path)
-        if tag != "last":
+        if tag != "last" and promote:
             os.replace(path, os.path.join(args.out, "ckpt_last.pt"))
-        # keep only the two most recent step checkpoints
+        # Keep the best-validation checkpoint plus the two most recent step
+        # checkpoints. ckpt_best.pt is never pruned.
         ckpts = sorted(
-            [p for p in os.listdir(args.out) if p.startswith("ckpt_") and p != "ckpt_last.pt"],
+            [
+                p for p in os.listdir(args.out)
+                if p.startswith("ckpt_") and p not in ("ckpt_last.pt", "ckpt_best.pt")
+            ],
             key=lambda p: os.path.getmtime(os.path.join(args.out, p)),
         )
         for old in ckpts[:-2]:
@@ -320,7 +324,10 @@ def main() -> None:
                                 vout = model(input_ids=vx, labels=vy)
                             vals.append(float(vout.loss.detach().item()))
                     val_avg = sum(vals) / len(vals)
+                    improved = val_avg < best_val
                     best_val = min(best_val, val_avg)
+                    if improved:
+                        save_checkpoint("best", promote=False)
                     model.train()
                     train_avg = running_loss / max(1, running_count) if running_count else float(loss.detach().item())
                     last_loss = train_avg

@@ -15,13 +15,22 @@ import torch
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--run", required=True, help="training run folder (ckpt_last.pt)")
+    ap.add_argument("--checkpoint", default="auto",
+                    help="auto (ckpt_best.pt if present) or a file name in --run")
     ap.add_argument("--tokenizer", default="tokenizer")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
     from transformers import LlamaConfig, LlamaForCausalLM
 
-    ckpt_path = os.path.join(args.run, "ckpt_last.pt")
+    if args.checkpoint == "auto":
+        best = os.path.join(args.run, "ckpt_best.pt")
+        ckpt_path = best if os.path.exists(best) else os.path.join(args.run, "ckpt_last.pt")
+    elif os.path.isabs(args.checkpoint):
+        ckpt_path = args.checkpoint
+    else:
+        ckpt_path = os.path.join(args.run, args.checkpoint)
+    print(f"exporting checkpoint: {ckpt_path}")
     state = torch.load(ckpt_path, map_location="cpu", weights_only=False)
 
     cfg_dict = None
