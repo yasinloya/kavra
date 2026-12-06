@@ -330,7 +330,7 @@ class KaggleClient(private val username: String, private val apiKey: String) {
                 return emptyList<OutputFile>() to ("çıktı listesi okunamadı: " + (t.message ?: "?"))
             }
             page++
-        } while (token != null && page < 20)
+        } while (token != null && page < 4)
         if (out.isEmpty()) return emptyList<OutputFile>() to "çıktı listesi boş"
         return out to ""
     }
