@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.text.InputType
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -55,8 +56,8 @@ class ModelSheet(
     private val errorColor = Color.parseColor("#F87171")
 
     private var slot = activeSlot
-    private lateinit var tabFast: TextView
-    private lateinit var tabRepus: TextView
+    private val slotCards = LinkedHashMap<String, LinearLayout>()
+    private val slotBadges = LinkedHashMap<String, TextView>()
 
     private fun dp(v: Int): Int = (v * ctx.resources.displayMetrics.density).toInt()
 
@@ -74,29 +75,103 @@ class ModelSheet(
         }
 
     private fun slotLabel(name: String): String =
+        if (name == "repus") "Repus" else "Kavra Fast"
+
+    private fun shortSlotLabel(name: String): String =
         if (name == "repus") "Repus" else "Fast"
 
-    private fun paintTabs() {
-        fun paint(tv: TextView, name: String) {
+    private fun paintSlots() {
+        slotCards.forEach { (name, card) ->
             val active = slot == name
-            tv.setTextColor(if (active) Color.parseColor("#08130C") else textMain)
-            tv.background = round(if (active) accent else surface2, 12)
+            card.background = if (active) roundStroke(surface2, accent, 16) else round(surface, 16)
+            slotBadges[name]?.visibility = if (active) View.VISIBLE else View.GONE
         }
-        paint(tabFast, "fast")
-        paint(tabRepus, "repus")
     }
 
-    private fun tab(name: String): TextView = TextView(ctx).apply {
-        text = slotLabel(name)
-        textSize = 13f
-        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        gravity = Gravity.CENTER
-        setPadding(dp(8), dp(9), dp(8), dp(9))
-        setOnClickListener {
-            slot = name
-            paintTabs()
-            onSelectSlot(name)
+    /**
+     * One selectable slot card with the planned model class. Values are
+     * estimates for the target quantisation, not measurements; a real assigned
+     * file adds its own quant and size.
+     */
+    private fun slotCard(name: String): LinearLayout {
+        val isFast = name == "fast"
+        val assigned = if (isFast) slotFast else slotRepus
+        val entry = models.firstOrNull { it.name == assigned }
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            minimumHeight = dp(118)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            isClickable = true
+            setOnClickListener {
+                slot = name
+                paintSlots()
+                onSelectSlot(name)
+            }
         }
+
+        val titleRow = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(TextView(ctx).apply {
+            text = slotLabel(name)
+            setTextColor(textMain)
+            textSize = 14f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val badge = TextView(ctx).apply {
+            text = L.t("AKTİF", "ACTIVE")
+            setTextColor(Color.parseColor("#08130C"))
+            textSize = 8f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            background = round(accent, 8)
+            setPadding(dp(5), dp(2), dp(5), dp(2))
+        }
+        slotBadges[name] = badge
+        titleRow.addView(badge)
+        card.addView(titleRow)
+
+        card.addView(TextView(ctx).apply {
+            text = if (isFast) L.t("Hızlı AI · 650M", "Fast AI · 650M")
+            else L.t("Kod & Ajan · 1.5B", "Code & Agent · 1.5B")
+            setTextColor(if (isFast) accent else Color.parseColor("#60A5FA"))
+            textSize = 10f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setPadding(0, dp(3), 0, 0)
+        })
+
+        val quant = entry?.quant?.takeIf { it.isNotEmpty() } ?: "Q4_K_M"
+        card.addView(TextView(ctx).apply {
+            text = quant + " · " +
+                if (isFast) L.t("≈0,5 GB RAM · 2048 bağlam", "≈0.5 GB RAM · 2048 ctx")
+                else L.t("≈1,1 GB RAM · 4096 bağlam", "≈1.1 GB RAM · 4096 ctx")
+            setTextColor(textDim)
+            textSize = 10f
+            setPadding(0, dp(2), 0, 0)
+        })
+        card.addView(TextView(ctx).apply {
+            text = if (isFast) L.t("~15–25 tok/s · RAM'de", "~15–25 tok/s · in RAM")
+            else L.t("~8–12 tok/s · RAM'de", "~8–12 tok/s · in RAM")
+            setTextColor(textDim)
+            textSize = 10f
+            setPadding(0, dp(1), 0, 0)
+        })
+
+        card.addView(TextView(ctx).apply {
+            text = if (entry != null) {
+                "✓ " + entry.name + " (" + (entry.sizeBytes / (1024 * 1024)) + " MB)"
+            } else {
+                L.t("Boş · model ata", "Empty · assign a model")
+            }
+            setTextColor(if (entry != null) accent else Color.parseColor("#5F6D7E"))
+            textSize = 9f
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.MIDDLE
+            setPadding(0, dp(5), 0, 0)
+        })
+        slotCards[name] = card
+        return card
     }
 
     private fun renameDialog(entry: ModelEntry) {
@@ -218,20 +293,27 @@ class ModelSheet(
 
         card.addView(header)
 
-        // Slot selector
+        // Slot cards
         val slotRow = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.TOP
             setPadding(0, dp(12), 0, 0)
         }
-        tabFast = tab("fast")
-        tabRepus = tab("repus")
-        slotRow.addView(tabFast, LinearLayout.LayoutParams(0, dp(38), 1f))
-        val tabLp = LinearLayout.LayoutParams(0, dp(38), 1f)
-        tabLp.marginStart = dp(8)
-        slotRow.addView(tabRepus, tabLp)
+        slotRow.addView(slotCard("fast"), LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        val repusLp = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        repusLp.marginStart = dp(8)
+        slotRow.addView(slotCard("repus"), repusLp)
         card.addView(slotRow)
-        paintTabs()
+        card.addView(TextView(ctx).apply {
+            text = L.t(
+                "Repus 8 GB RAM önerir; düşük RAM'de katman akışı yavaş çalışır.",
+                "Repus recommends 8 GB RAM; layer streaming is slow on low RAM."
+            )
+            setTextColor(textDim)
+            textSize = 9.5f
+            setPadding(dp(2), dp(6), dp(2), 0)
+        })
+        paintSlots()
 
         // Access notice
         if (!hasAllFiles) {
@@ -308,8 +390,8 @@ class ModelSheet(
             rowLp.topMargin = dp(8)
 
             val badges = when {
-                isFast && isRepus -> "  ·  Fast + Repus"
-                isFast -> "  ·  Fast"
+                isFast && isRepus -> "  ·  " + shortSlotLabel("fast") + " + Repus"
+                isFast -> "  ·  " + shortSlotLabel("fast")
                 isRepus -> "  ·  Repus"
                 else -> ""
             }

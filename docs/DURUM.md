@@ -20,12 +20,23 @@ Uygulama model içermez; GGUF'u bulur, doğrular, yükler.
 
 ## Güncel sürüm
 
-**0.9.1** (versionCode 16) — Cihaz bağlama, GGUF SHA-256 parmak izi, sohbet arama/yeniden
-adlandırma ve tam iki dilli tanılama. APK: `build/kavra-0.9.1.apk` (~6,6 MB),
-kopya `/sdcard/Download/Kavra/` · md5 `2e55d642013269918ddfe50da9add633`.
+**0.9.2** (versionCode 17) — Eğitim kalitesi paneli (train/val loss, epoch, en iyi val,
+overfitting uyarısı, `metrics.json` okuma) ve ayrıntılı model slot kartları
+(Kavra Fast 650M / Repus 1.5B; RAM, bağlam, hız tahmini). APK: `build/kavra-0.9.2.apk`
+(~6,6 MB), kopya `/sdcard/Download/Kavra/` · md5 `0bff9c367d661d92640930d424dc42a4`.
 Kod: https://github.com/yasinloya/kavra (public).
 
 İçerik:
+- **0.9.2:** 🎓 panelinde **Eğitim kalitesi** bölümü: canlı logdan train loss, val loss,
+  epoch, en iyi val; val loss 2 ölçüm üst üste artarsa **overfitting uyarısı**.
+  Eğitim bitince **Metrikleri getir** ile çıktıdaki `metrics.json` okunur (Kaggle çalışırken
+  çıktı yayınlamaz; panel bunu açıkça söyler, uydurma değer göstermez). `training/train.py`
+  artık `val_loss`, `best_val`, `epoch` ve `train_tokens` alanlarını hem loga hem
+  `metrics.json`'a yazar. Model seçicide **Kavra Fast · Hızlı AI · 650M** ve
+  **Repus · Kod & Ajan · 1.5B** kartları: tahmini RAM, bağlam, hız, atanmış dosya ve
+  Repus için 8 GB önerisi. Not: val loss'un canlı logda görünmesi için Kaggle'daki
+  `kavra-training-kit` veri setinin yeni `train.py` ile güncellenmesi gerekir; mevcut
+  koşu eski scripti kullandığı için yalnızca train loss/epoch gösterir.
 - **0.9.1:** Cihaz bağlama (`DeviceGuard`): `ANDROID_ID` + `Build` alanları + imza
   sertifikasından SHA-256. IMEI/seri/telefon numarası **okunmaz**. Parmak izi değişirse
   Kaggle paneli kilitlenir (`APP-DEVICE-001`). GGUF parmak izi (`ModelIntegrity`):
@@ -133,7 +144,8 @@ Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri a
 - Cihazda GGUF yok; motor gerçek modelle hiç çalışmadı; doğrulama/çıkarım/katman akışı test edilmedi
 - Korpus toplayıcı var (`training/build_corpus.py`); ilk korpus 16,3M token (bootstrap).
   Kaliteli model için çok daha büyük permissive korpus gerekli (Chinchilla ~13B token).
-- Tokenizer eğitildi (16K BPE); ön eğitim koşuyor; SFT verisi ve değerlendirme seti yok
+- Tokenizer eğitildi (16K BPE); ilk ön eğitim koşusu 68,4M tokenda oturum sınırıyla durdu;
+  checkpoint var, GGUF yok; SFT verisi ve değerlendirme seti yok
 
 ### Uygulama
 - ~~Eğitim sekmesi yok~~ (0.6.0; 0.7.0 canlı ilerleme; 0.8.0 GGUF indirme)
@@ -151,8 +163,8 @@ Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri a
 1. ~~Eğitim kiti + Kaggle notebook~~ (bitti)
 1b. ~~Uygulama sağlamlaştırma: kalıcılık, bağlam kırpma, ayarlar~~ (0.5.0)
 1c. ~~Korpus toplayıcı~~ (bitti; ilk korpus 16,3M token)
-2. **0.8.0 kurulumu + ilk GGUF** — 03:10 UTC otomasyonu çıktıyı indirir, `tools/gguf_check.py`
-   ile doğrular; kullanıcı uygulamada modeli seçer, ilk gerçek çıkarım ölçülür
+2. **İlk GGUF** — mevcut `ckpt_last.pt`'den HF export + Q4_K_M; `tools/gguf_check.py`
+   ile doğrula; kullanıcı uygulamada modeli seçer, ilk gerçek çıkarım ölçülür
 3. **Hız/RAM karşılaştırması** — aynı modelde katman akışı açık vs kapalı: tok/s, RSS/PSS
 4. **Aşama 2 korpus + SFT** — çok daha büyük permissive korpus, talimat/tool_call verisi
 5. **v0.9.0 ajan** — tek adımlı GBNF zorunlu tool JSON + onay; çok adımlı döngü 650M'de güvenilir değil
@@ -162,18 +174,22 @@ Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri a
 
 - Kaggle hesabı: `yasintakhirov`; erişim anahtarı `~/.kaggle/access_token` (depoya yazılmadı).
 - Datasetler: `yasintakhirov/kavra-training-kit`, `yasintakhirov/kavra-corpus`.
-- Notebook: `yasintakhirov/kavra-code-650m` (v3), **T4 x2**, 2026-12-05 15:36 UTC'de başladı.
+- Notebook: `yasintakhirov/kavra-code-650m` (v3), **T4 x2**, 2026-12-05 15:36 UTC'de başladı,
+  **2026-12-06 02:06 UTC'de oturum sınırında durdu** (`state: session_limit`).
 - Korpus: **16.297.887** eğitim tokenı, 78.762 doğrulama, 11.592 doküman (16K BPE).
-- Model: 629,2M parametre; 100M token hedefi; `--session-hours 10.5`; ölçülen ~**1.829 token/s**.
+- Model: 629,2M parametre; **68.403.200 token (~4,2 epoch)**, ~**1.815 token/s**.
+  Son train loss ~3,3; val loss **6,95 → 3,31** (16 değerlendirme, kesintisiz düşüş).
+  **Overfitting işareti yok**; val loss hâlâ düşüyordu.
 - İlk koşu **seq_len 2048** ile eğitildi (Aşama 2'de 4096). Uygulamanın varsayılan bağlamı bu yüzden
   2048; ayarlardan 4096'ya çıkarılabilir (model GGUF'u daha yüksek bağlam bildirse bile).
-- Durum (16:34 UTC): step 740/763, 6,1M token, loss 6,53, ~1.838 token/s, durum `running`.
-- Not: `train.py` adım sayacı mikro-adım, `total_steps` ise optimizer adımıydı; LR çizelgesi
-  bu yüzden 16,4M tokenda tepeye çıkıp 0,1'e düşüyordu. Düzeltme kit dataset v2'de (sonraki koşu için);
-  çalışan koşu eski çizelgeyle devam ediyor; 763. mikro-adımdan sonra LR 3e-5 tabanında sabitlenir
-  ve koşu 100M token / 10,5 saat sınırına kadar sürer (kabul edilebilir bootstrap).
-- Beklenen: oturum ~02:06 UTC'de durur (~69M token), ardından HF export + Q4_K_M (~20-30 dk).
-- Çıktı temizleme hücresi yalnızca Q4_K_M GGUF'u ve metrikleri bırakır (checkpoint/HF/f16 silinir).
+- Not: Kaggle'daki eski `train.py` `total_steps`'i optimizer adımı sanıyordu (763); gerçekte
+  mikro-adım 8350. LR 763. adımdan sonra tabanda (3e-5) sabitlendi. Düzeltme bu depoda;
+  sonraki koşu için `kavra-training-kit` dataset'inin güncellenmesi gerekir.
+- Çıktı: `runs/stage1/ckpt_last.pt` ve `metrics.{json,csv}`. Oturum sınırı nedeniyle notebook'un
+  export/quant hücresi çalışmadı; **GGUF henüz üretilmedi**. Sonraki adım: checkpoint'ten
+  HF export + Q4_K_M dönüşümü (ya da notebook'u düzeltip yeniden çalıştırmak).
+- Val loss geçmişi `metrics.csv` içinde; 0.9.2 kalite paneli bu dosyayı okuyup en iyi val ve
+  overfitting uyarısını gösterebilir.
 - Aşama 2 korpus betiği hazır: `training/collect_stage2.sh` (32 permissive depo, hedef MB ayarlı;
   henüz çalıştırılmadı, birkaç GB indirir).
 - Doğrulama aracı: `tools/gguf_check.py` (başlık + tensör tablosu; arch/katman/vocab/quant denetimi,

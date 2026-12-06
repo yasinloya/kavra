@@ -62,6 +62,8 @@ class TrainingSheet(
     private lateinit var downloadBtn: TextView
     private lateinit var quotaText: TextView
     private lateinit var resetText: TextView
+    private lateinit var qualityText: TextView
+    private var metrics: KaggleClient.Metrics? = null
     private val deviceBound = DeviceGuard.isBound(ctx)
     private val modelBound = ModelIntegrity.activeMatches(ctx, ModelStore(ctx))
 
@@ -160,6 +162,7 @@ class TrainingSheet(
                 if (r.ok) {
                     kernelStatus.text = L.t("Notebook: ", "Notebook: ") + parseStatus(r.body)
                     kernelStatus.setTextColor(textMain)
+                    if (r.body.contains("\"status\":\"complete\"", true)) refreshMetrics()
                 } else {
                     kernelStatus.text = L.t("Durum alınamadı (HTTP ${r.code}): ${r.body.take(160)}", "Could not fetch status (HTTP ${r.code}): ${r.body.take(160)}")
                     kernelStatus.setTextColor(danger)
@@ -209,6 +212,7 @@ class TrainingSheet(
                         L.t("Oturum bitişine ~${h}s ${m}dk", "Session ends in ~${h}h ${m}m")
                     liveText.setTextColor(textMain)
                     liveBar.progress = (pct * 10).toInt()
+                    updateQuality()
                 }
             }
         }.start()
@@ -263,14 +267,174 @@ class TrainingSheet(
     private fun prefs() = ctx.getSharedPreferences("kavra", Context.MODE_PRIVATE)
 
     private fun saveProgress(p: KaggleClient.Progress) {
-        prefs().edit()
+        val e = prefs().edit()
             .putInt("prog_step", p.step)
             .putInt("prog_total", p.totalSteps)
             .putLong("prog_tokens", (p.tokens * 1_000_000.0).toLong())
             .putLong("prog_loss_milli", (p.loss * 1000).toLong())
             .putInt("prog_tps", p.tps)
             .putLong("prog_time", System.currentTimeMillis())
-            .apply()
+        if (p.corpusTokens > 0) e.putLong("prog_corpus_tokens", p.corpusTokens)
+        val ep = p.epoch
+        if (ep != null) e.putLong("prog_epoch_milli", (ep * 1000).toLong())
+        if (p.bestValLoss != null) {
+            val prev = prefs().getLong("prog_val_best_milli", 0L)
+            val now = (p.bestValLoss * 1000).toLong()
+            e.putLong("prog_val_best_milli", if (prev in 1L until now) prev else now)
+        }
+        val v = p.valLoss
+        if (v != null) {
+            val lastStep = prefs().getInt("prog_val_step", -1)
+            if (p.step != lastStep) {
+                val hist = valHistory().toMutableList()
+                hist.add(p.step to v)
+                while (hist.size > 8) hist.removeAt(0)
+                e.putString(
+                    "prog_val_history",
+                    hist.joinToString(";") { "${it.first}:${(it.second * 1000).toLong()}" }
+                )
+                e.putInt("prog_val_step", p.step)
+                e.putLong("prog_val_loss_milli", (v * 1000).toLong())
+                val prevBest = prefs().getLong("prog_val_best_milli", 0L)
+                val nowBest = (v * 1000).toLong()
+                e.putLong("prog_val_best_milli", if (prevBest in 1L until nowBest) prevBest else nowBest)
+            }
+        }
+        e.apply()
+    }
+
+    private fun valHistory(): List<Pair<Int, Double>> =
+        prefs().getString("prog_val_history", "").orEmpty()
+            .split(';')
+            .mapNotNull { part ->
+                val p = part.split(':')
+                val step = p.getOrNull(0)?.toIntOrNull()
+                val milli = p.getOrNull(1)?.toLongOrNull()
+                if (step != null && milli != null) step to milli / 1000.0 else null
+            }
+
+    /** Two consecutive rises in val loss is the first honest overfitting signal. */
+    private fun overfittingWarning(): String? {
+        val h = valHistory()
+        if (h.size < 3) return null
+        val last = h.takeLast(3).map { it.second }
+        if (last[0] < last[1] && last[1] < last[2]) {
+            return L.t(
+                "Uyarı: val loss 2 ölçümdür artıyor. Overfitting riski; en iyi checkpoint korunmalı.",
+                "Warning: val loss rose for 2 evals. Overfitting risk; keep the best checkpoint."
+            )
+        }
+        return null
+    }
+
+    private fun updateQuality() {
+        val p = prefs()
+        val cachedLoss = p.getLong("prog_loss_milli", 0L) / 1000.0
+        val cachedVal = p.getLong("prog_val_loss_milli", 0L) / 1000.0
+        val cachedBest = p.getLong("prog_val_best_milli", 0L) / 1000.0
+        val cachedEpoch = p.getLong("prog_epoch_milli", 0L) / 1000.0
+        val corpusTokens = p.getLong("prog_corpus_tokens", 0L)
+        val m = metrics
+
+        val train = m?.loss?.takeIf { it > 0 } ?: cachedLoss.takeIf { it > 0 }
+        val valLoss = m?.valLoss?.takeIf { it > 0 } ?: cachedVal.takeIf { it > 0 }
+        val best = m?.bestVal?.takeIf { it > 0 } ?: cachedBest.takeIf { it > 0 }
+        val epoch = m?.epoch?.takeIf { it > 0 } ?: cachedEpoch.takeIf { it > 0 }
+            ?: if (m != null && m.tokens > 0 && corpusTokens > 0) {
+                m.tokens.toDouble() / corpusTokens
+            } else null
+
+        fun f3(v: Double) = String.format(Locale.US, "%.3f", v)
+        fun f2(v: Double) = String.format(Locale.US, "%.2f", v)
+
+        val lines = ArrayList<String>()
+        lines.add(L.t("Train loss: ", "Train loss: ") + (train?.let { f3(it) } ?: "—"))
+        lines.add(L.t("Val loss: ", "Val loss: ") + (valLoss?.let { f3(it) } ?: "—"))
+        lines.add(L.t("Epoch: ", "Epoch: ") + (epoch?.let { f2(it) } ?: "—"))
+        if (best != null) lines.add(L.t("En iyi val: ", "Best val: ") + f3(best))
+        if (m != null) {
+            val state = when (m.state) {
+                "running" -> L.t("çalışıyor", "running")
+                "done" -> L.t("tamamlandı", "done")
+                "stopped" -> L.t("durdu", "stopped")
+                "session_limit" -> L.t("oturum sınırı", "session limit")
+                else -> m.state
+            }
+            lines.add(L.t("Durum: ", "State: ") + state + " · " + L.t("metrics.json", "metrics.json"))
+        }
+
+        val warn = overfittingWarning()
+        val status = when {
+            warn != null -> warn
+            valLoss != null -> L.t(
+                "Val loss izleniyor. 2 ölçüm üst üste artarsa uyarı çıkar.",
+                "Val loss is tracked. A warning appears after 2 consecutive rises."
+            )
+            m != null -> L.t(
+                "metrics.json'da val_loss yok. Değerlendirme kapalı olabilir.",
+                "No val_loss in metrics.json. Evaluation may be disabled."
+            )
+            else -> L.t(
+                "Val loss henüz yok. Bu koşu eski train.py kullanıyorsa val loss loglanmaz; yeni koşu 0.9.2 scriptiyle yazar.",
+                "No val loss yet. If this run uses the old train.py, val loss is not logged; a new run writes it with the 0.9.2 script."
+            )
+        }
+        qualityText.text = lines.joinToString("\n") + "\n\n" + status
+        qualityText.setTextColor(
+            when {
+                warn != null -> danger
+                valLoss != null -> accent
+                else -> textDim
+            }
+        )
+    }
+
+    private fun refreshMetrics() {
+        if (!deviceBound) {
+            qualityText.text = L.t(
+                "Bu cihaz bağlı değil (APP-DEVICE-001).",
+                "This device is not bound (APP-DEVICE-001)."
+            )
+            qualityText.setTextColor(danger)
+            return
+        }
+        val client = currentClient()
+        if (client == null) {
+            qualityText.text = L.t("Önce Kaggle bilgilerini kaydet.", "Save your Kaggle credentials first.")
+            qualityText.setTextColor(danger)
+            return
+        }
+        val slug = slugEdit.text.toString().trim().replace(" ", "").lowercase()
+        qualityText.text = L.t("metrics.json aranıyor…", "Looking for metrics.json…")
+        qualityText.setTextColor(textDim)
+        Thread {
+            val (m, err) = client.trainingMetrics(slug)
+            ui.post {
+                if (m == null) {
+                    updateQuality()
+                    qualityText.append("\n" + L.t("Metrik dosyası: $err", "Metrics file: $err"))
+                    qualityText.setTextColor(textDim)
+                } else {
+                    if (m.valHistory.isNotEmpty()) {
+                        val hist = m.valHistory.takeLast(8)
+                        prefs().edit()
+                            .putString(
+                                "prog_val_history",
+                                hist.joinToString(";") { "${it.first}:${(it.second * 1000).toLong()}" }
+                            )
+                            .putInt("prog_val_step", hist.last().first)
+                            .putLong("prog_val_loss_milli", (hist.last().second * 1000).toLong())
+                            .putLong(
+                                "prog_val_best_milli",
+                                (m.valHistory.minOf { it.second } * 1000).toLong()
+                            )
+                            .apply()
+                    }
+                    metrics = m
+                    updateQuality()
+                }
+            }
+        }.start()
     }
 
     private fun showCachedProgress() {
@@ -294,6 +458,7 @@ class TrainingSheet(
             L.t("Loss ", "Loss ") + String.format(Locale.US, "%.3f", loss) + " · $tps tok/s · ~${h}s ${m}m"
         liveText.setTextColor(textDim)
         liveBar.progress = ((tokens.toDouble() / 100_000_000.0).coerceIn(0.0, 1.0) * 1000).toInt()
+        updateQuality()
     }
 
     private fun downloadModel() {
@@ -635,6 +800,38 @@ class TrainingSheet(
         liveBox.addView(liveBtn, liveBtnLp)
         body.addView(liveBox, liveLp)
 
+        // Training quality: train/val loss, epoch, overfitting warning.
+        val qualityBox = section()
+        val qualityLp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        qualityLp.topMargin = dp(10)
+        qualityBox.addView(label(L.t("Eğitim kalitesi", "Training quality")))
+        qualityBox.addView(TextView(ctx).apply {
+            text = L.t(
+                "Train/val loss, epoch ve overfitting uyarısı",
+                "Train/val loss, epoch and overfitting warning"
+            )
+            setTextColor(textDim)
+            textSize = 11f
+            setPadding(0, dp(2), 0, dp(8))
+        })
+        qualityText = TextView(ctx).apply {
+            text = L.t("Henüz veri yok", "No data yet")
+            setTextColor(textDim)
+            textSize = 12f
+            setPadding(0, dp(2), 0, dp(6))
+        }
+        qualityBox.addView(qualityText)
+        val metricsBtn = action(L.t("Metrikleri getir", "Fetch metrics"))
+        metricsBtn.setOnClickListener { refreshMetrics() }
+        val metricsLp = LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(40)
+        )
+        metricsLp.topMargin = dp(4)
+        qualityBox.addView(metricsBtn, metricsLp)
+        body.addView(qualityBox, qualityLp)
+
         // Usage limit / reset information
         val quotaBox = section()
         val quotaLp = LinearLayout.LayoutParams(
@@ -725,6 +922,7 @@ class TrainingSheet(
         dialog.setCanceledOnTouchOutside(true)
         dialog.setOnDismissListener { onDismiss() }
         updateQuota()
+        updateQuality()
     }
 
     fun show() {
@@ -736,6 +934,7 @@ class TrainingSheet(
             showCachedProgress()
         }
         updateQuota()
+        updateQuality()
         dialog.window?.let { w ->
             w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             w.setLayout(

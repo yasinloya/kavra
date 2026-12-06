@@ -910,7 +910,7 @@ class MainActivity : Activity() {
                 val f = store.slot(slot)
                 val m = models.firstOrNull { it.name == f && it.valid }
                 if (m != null) selectModel(m) else {
-                    statusLine.text = if (slot == "repus") L.t("Repus slotu boş", "Repus slot is empty") else L.t("Fast slotu boş", "Fast slot is empty")
+                    statusLine.text = if (slot == "repus") L.t("Repus slotu boş", "Repus slot is empty") else L.t("Kavra Fast slotu boş", "Kavra Fast slot is empty")
                     updateChip()
                 }
             },
@@ -1040,7 +1040,7 @@ class MainActivity : Activity() {
 
     private fun updateChip() {
         val n = models.size
-        val slotName = if (store.activeSlot() == "repus") "Repus" else "Fast"
+        val slotName = if (store.activeSlot() == "repus") "Repus" else "Kavra Fast"
         modelChip.text = when {
             modelName.isNotEmpty() -> {
                 val short = if (modelName.length > 18) modelName.take(17) + "…" else modelName

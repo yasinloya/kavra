@@ -9,9 +9,11 @@ Kavra, 650M parametreli Llama tabanlı iki profilli bir modelle çalışır:
 
 ## Durum (Status)
 
-- Güncel sürüm: **0.9.1** (versionCode 16).
+- Güncel sürüm: **0.9.2** (versionCode 17).
 - Sohbet geçmişi çekmecesi, yeni sohbet, iki dil (Türkçe/English), Kaggle
   kota/sıfırlanma bilgisi, cihaz bağlama ve GGUF SHA-256 parmak izi.
+- Eğitim kalitesi paneli (train/val loss, epoch, en iyi val, overfitting uyarısı)
+  ve Kavra Fast / Repus model slot kartları (RAM, bağlam, hız tahmini).
 - Eğitim hattı Kaggle GPU'sunda çalışır. Bu depoda **eğitilmiş GGUF yoktur**
   (trained GGUF weights are not included).
 - Hedef: 1 GB RAM, Q4_K_M çıkarım bütçesi ~0,6 GB.
@@ -63,7 +65,7 @@ bash build/build-engine.sh
 bash build/build.sh
 ```
 
-APK: `build/kavra-0.9.1.apk`
+APK: `build/kavra-0.9.2.apk`
 
 ## Eğitim (Training)
 

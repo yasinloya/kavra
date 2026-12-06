@@ -137,6 +137,14 @@ def main() -> None:
     train_ds = TokenShard(os.path.join(args.data_dir, "train.bin"), args.seq_len)
     val_path = os.path.join(args.data_dir, "val.bin")
     val_ds = TokenShard(val_path, args.seq_len) if os.path.exists(val_path) else None
+    train_tokens_total = 0
+    meta_path = os.path.join(args.data_dir, "meta.json")
+    if os.path.exists(meta_path):
+        try:
+            with open(meta_path, encoding="utf-8") as f:
+                train_tokens_total = int(json.load(f).get("train_tokens", 0))
+        except Exception:
+            train_tokens_total = 0
 
     loader = DataLoader(
         train_ds, batch_size=args.micro_batch, shuffle=True, drop_last=True,
@@ -171,6 +179,7 @@ def main() -> None:
     last_save = time.time()
     running_loss = 0.0
     running_count = 0
+    last_loss = 0.0
     state = "running"
     stop_reason = ""
 
@@ -215,6 +224,7 @@ def main() -> None:
         eta = remaining / tps if tps > 0 else 0.0
         session_elapsed = elapsed
         session_remaining = max(0.0, args.session_hours * 3600 - elapsed)
+        epoch = (tokens_done / train_tokens_total) if train_tokens_total > 0 else None
         obj = {
             "state": state,
             "step": step,
@@ -223,6 +233,9 @@ def main() -> None:
             "max_tokens": args.max_tokens,
             "loss": round(loss, 5),
             "val_loss": None if val_loss is None else round(val_loss, 5),
+            "best_val": None if best_val == float("inf") else round(best_val, 5),
+            "epoch": None if epoch is None else round(epoch, 4),
+            "train_tokens": train_tokens_total,
             "lr": optimizer.param_groups[0]["lr"],
             "tokens_per_sec": round(tps, 1),
             "elapsed_sec": round(elapsed, 1),
@@ -284,6 +297,7 @@ def main() -> None:
 
                 if step % args.log_every == 0:
                     avg = running_loss / max(1, running_count)
+                    last_loss = avg
                     running_loss = 0.0
                     running_count = 0
                     log(avg)
@@ -305,10 +319,20 @@ def main() -> None:
                             with torch.cuda.amp.autocast(dtype=torch.float16, enabled=use_amp):
                                 vout = model(input_ids=vx, labels=vy)
                             vals.append(float(vout.loss.detach().item()))
-                    best_val = min(best_val, sum(vals) / len(vals))
+                    val_avg = sum(vals) / len(vals)
+                    best_val = min(best_val, val_avg)
                     model.train()
-                    log(running_loss / max(1, running_count) if running_count else loss.item(),
-                        val_loss=sum(vals) / len(vals))
+                    train_avg = running_loss / max(1, running_count) if running_count else float(loss.detach().item())
+                    last_loss = train_avg
+                    log(train_avg, val_loss=val_avg)
+                    epoch_now = tokens_done / train_tokens_total if train_tokens_total else 0.0
+                    print(
+                        f"step={step}/{total_steps} tokens={tokens_done/1e6:.1f}M "
+                        f"loss={train_avg:.4f} val_loss={val_avg:.4f} "
+                        f"best_val={best_val:.4f} epoch={epoch_now:.3f} "
+                        f"lr={lr:.2e} tps={(tokens_done)/(time.time()-start):.0f}",
+                        flush=True,
+                    )
 
                 if step % args.save_every == 0 or time.time() - last_save > 1800:
                     save_checkpoint(str(step))
@@ -327,9 +351,7 @@ def main() -> None:
             print(f"checkpoint failed: {exc}", flush=True)
 
     elapsed = time.time() - start
-    log(
-        running_loss / max(1, running_count) if running_count else 0.0
-    )
+    log(last_loss)
     print(f"finished state={state} reason={stop_reason} "
           f"tokens={tokens_done} elapsed={elapsed/3600:.2f}h", flush=True)
 
