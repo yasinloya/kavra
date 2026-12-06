@@ -17,8 +17,9 @@ Kavra, 650M parametreli Llama tabanlı iki profilli bir modelle çalışır:
 - 0.9.3: GGUF indirme filtresi (test `ggml-vocab-*` dosyalarını atar), net
   dönüşüm hataları, `MODEL-ARCH-001` mimari/sözlük denetimi, token tabanlı
   ilerleme ve ilk gerçek çıkarım ölçümü (yükleme ms, ilk bayt, tok/s, RSS/PSS).
-- Eğitim hattı Kaggle GPU'sunda çalışır. Bu depoda **eğitilmiş GGUF yoktur**
-  (trained GGUF weights are not included).
+- Eğitim hattı Kaggle GPU'sunda çalışır; ilk Q4_K_M GGUF üretildi ve yapısal
+  doğrulamadan geçti. Bu depoda **eğitilmiş GGUF yoktur** (trained GGUF weights
+  are not included).
 - Hedef: 1 GB RAM, Q4_K_M çıkarım bütçesi ~0,6 GB.
 
 ## Neler var? (What exists)

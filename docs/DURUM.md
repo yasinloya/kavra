@@ -159,7 +159,9 @@ Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri a
 ## Eksikler (2026-12-06 envanteri)
 
 ### Model / veri
-- Cihazda GGUF henüz yok; motor gerçek modelle hiç çalışmadı; doğrulama/çıkarım/katman akışı test edilmedi. 0.9.3 export koşusu Q4_K_M üretmek için çalıştırıldı.
+- İlk Q4_K_M GGUF üretildi (365,4 MB · 24 katman · 16384 vocab · sha256 `b94d782c…`).
+  `tools/gguf_check.py` yapısal doğrulamayı geçti; uygulamada yükleme ve gerçek
+  çıkarım ölçümü ilk kez denenecek. Ağırlıklar depoda yayınlanmaz.
 - Korpus toplayıcı var (`training/build_corpus.py`); ilk korpus 16,3M token (bootstrap).
   Kaliteli model için çok daha büyük permissive korpus gerekli (Chinchilla ~13B token).
 - Tokenizer eğitildi (16K BPE); ilk ön eğitim koşusu 68,4M tokenda oturum sınırıyla durdu;
@@ -181,8 +183,8 @@ Dil kararı: **Python birincil, C/C++ ikincil** (C/C++ sözlükte şimdi, veri a
 1. ~~Eğitim kiti + Kaggle notebook~~ (bitti)
 1b. ~~Uygulama sağlamlaştırma: kalıcılık, bağlam kırpma, ayarlar~~ (0.5.0)
 1c. ~~Korpus toplayıcı~~ (bitti; ilk korpus 16,3M token)
-2. **İlk GGUF** — `kavra-export-650m` koşusu F16 → Q4_K_M üretir; `tools/gguf_check.py`
-   ile doğrula; kullanıcı uygulamada modeli seçer, 0.9.3 ilk çıkarımı ölçer
+2. **İlk GGUF** — üretildi ve doğrulandı; sırada uygulamada yükleme + 0.9.3 ilk
+   çıkarım ölçümü (yükleme ms, ilk bayt, tok/s, RSS/PSS) ve sohbet kalitesi gözlemi
 3. **Hız/RAM karşılaştırması** — aynı modelde katman akışı açık vs kapalı: tok/s, RSS/PSS
 4. **Aşama 2 korpus + SFT** — çok daha büyük permissive korpus, talimat/tool_call verisi
 5. **v0.10.0 ajan** — tek adımlı GBNF zorunlu tool JSON + onay; çok adımlı döngü 650M'de güvenilir değil
