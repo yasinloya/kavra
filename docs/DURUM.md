@@ -23,7 +23,7 @@ Uygulama model içermez; GGUF'u bulur, doğrular, yükler.
 **0.9.2** (versionCode 17) — Eğitim kalitesi paneli (train/val loss, epoch, en iyi val,
 overfitting uyarısı, `metrics.json` okuma) ve ayrıntılı model slot kartları
 (Kavra Fast 650M / Repus 1.5B; RAM, bağlam, hız tahmini). APK: `build/kavra-0.9.2.apk`
-(~6,6 MB), kopya `/sdcard/Download/Kavra/` · md5 `0bff9c367d661d92640930d424dc42a4`.
+(~6,6 MB), kopya `/sdcard/Download/Kavra/` · md5 `45d817abea12fd6f3d27e702574d3c11`.
 Kod: https://github.com/yasinloya/kavra (public).
 
 İçerik:

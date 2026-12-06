@@ -296,31 +296,43 @@ class KaggleClient(private val username: String, private val apiKey: String) {
 
     data class OutputFile(val name: String, val url: String, val size: Long)
 
-    /** Lists the notebook output files. */
+    /** Lists the notebook output files, following the API page token. */
     fun listOutputs(slug: String): Pair<List<OutputFile>, String> {
         val clean = slug.trim().trim('/')
         val parts = clean.split('/')
         if (parts.size != 2 || parts.any { it.isBlank() }) {
             return emptyList<OutputFile>() to "notebook slug 'owner/kernel' biçiminde olmalı"
         }
-        val r = get("/kernels/output?userName=${enc(parts[0])}&kernelSlug=${enc(parts[1])}")
-        if (!r.ok) return emptyList<OutputFile>() to httpError(r)
-        return try {
-            val root = JSONObject(r.body)
-            val arr = root.optJSONArray("files") ?: return emptyList<OutputFile>() to "çıktı listesi boş"
-            val out = ArrayList<OutputFile>()
-            for (i in 0 until arr.length()) {
-                val o = arr.optJSONObject(i) ?: continue
-                val name = o.optString("fileName").ifEmpty { o.optString("file_name") }
-                val url = o.optString("url")
-                if (name.isNotEmpty()) {
-                    out.add(OutputFile(name, url, o.optLong("sizeBytes", o.optLong("size", 0))))
+        val out = ArrayList<OutputFile>()
+        var token: String? = null
+        var page = 0
+        do {
+            val path = "/kernels/output?userName=${enc(parts[0])}" +
+                "&kernelSlug=${enc(parts[1])}&pageSize=200" +
+                (token?.let { "&pageToken=${enc(it)}" } ?: "")
+            val r = get(path)
+            if (!r.ok) return emptyList<OutputFile>() to httpError(r)
+            try {
+                val root = JSONObject(r.body)
+                val arr = root.optJSONArray("files")
+                if (arr != null) {
+                    for (i in 0 until arr.length()) {
+                        val o = arr.optJSONObject(i) ?: continue
+                        val name = o.optString("fileName").ifEmpty { o.optString("file_name") }
+                        val url = o.optString("url")
+                        if (name.isNotEmpty()) {
+                            out.add(OutputFile(name, url, o.optLong("sizeBytes", o.optLong("size", 0))))
+                        }
+                    }
                 }
+                token = root.optString("nextPageToken").ifEmpty { null }
+            } catch (t: Throwable) {
+                return emptyList<OutputFile>() to ("çıktı listesi okunamadı: " + (t.message ?: "?"))
             }
-            out to ""
-        } catch (t: Throwable) {
-            emptyList<OutputFile>() to ("çıktı listesi okunamadı: " + (t.message ?: "?"))
-        }
+            page++
+        } while (token != null && page < 20)
+        if (out.isEmpty()) return emptyList<OutputFile>() to "çıktı listesi boş"
+        return out to ""
     }
 
     /**
